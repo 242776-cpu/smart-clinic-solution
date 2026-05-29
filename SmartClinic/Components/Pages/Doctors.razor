@@ -2,21 +2,38 @@
 @layout SmartClinic.Components.Layout.MainLayout
 @rendermode InteractiveServer
 
+@using Microsoft.EntityFrameworkCore
 @using SmartClinic.Services
 @using SmartClinic.Models
+@using SmartClinic.Data
 @using Microsoft.AspNetCore.WebUtilities
 @using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Authorization
+@using System.Security.Claims
 @inject IDoctorService DoctorService
 @inject NavigationManager NavManager
 @inject AuthenticationStateProvider AuthStateProvider
+@inject ApplicationDbContext DbContext
+
 
 <PageTitle>Find Doctors - MediBook</PageTitle>
 
 <div class="container py-4" style="margin-top: 20px; margin-bottom: 60px;">
+    
+    @if (!string.IsNullOrEmpty(bookingStatusMessage))
+    {
+        <div class="alert @(bookingStatusMessage.Contains("✔️") ? "alert-success" : "alert-warning") alert-dismissible fade show shadow-sm border-0 mb-4 rounded-3 p-3" role="alert">
+            <div class="d-flex align-items-center gap-2">
+                <span>@bookingStatusMessage</span>
+            </div>
+            <button type="button" class="btn-close shadow-none" @onclick='() => bookingStatusMessage = string.Empty' aria-label="Close"></button>
+        </div>
+    }
+
     <div class="row g-4">
         
         <div class="col-lg-3">
-            <div class="filter-sidebar p-4 bg-white shadow-sm border-0">
+            <div class="filter-sidebar p-4 bg-white shadow-sm border-0" style="border-radius: 12px;">
                 <h5 class="fw-bold text-dark mb-3" style="font-size: 16px;">Filter by Specialty</h5>
                 
                 <div class="d-flex flex-column gap-2">
@@ -62,10 +79,11 @@
                     </p>
                 </div>
                 
-                <div class="input-group dashboard-search-box shadow-sm bg-white p-1 rounded-3" style="max-width: 320px;">
+                <div class="input-group dashboard-search-box shadow-sm bg-white p-1 rounded-3" style="max-width: 320px; border: 1px solid #E5E7EB;">
                     <span class="input-group-text bg-transparent border-0 text-muted ps-3">🔍</span>
                     <input type="text" 
                            class="form-control border-0 bg-transparent shadow-none" 
+                           style="font-size: 13px;"
                            placeholder="Search doctor names..." 
                            @bind-value="currentSearchTerm" 
                            @bind-value:event="oninput"
@@ -94,9 +112,9 @@
                     @foreach (var doctor in filteredDoctors)
                     {
                         <div class="col">
-                            <div class="card doctor-catalog-card bg-white border-0 p-4 shadow-sm h-100 d-flex flex-column justify-content-between">
+                            <div class="card doctor-catalog-card bg-white border-0 p-4 shadow-sm h-100 d-flex flex-column justify-content-between" style="border-radius: 16px;">
                                 <div class="d-flex align-items-start gap-3 mb-3">
-                                    <div class="avatar-ellipse d-flex align-items-center justify-content-center flex-shrink-0">👨‍⚕️</div>
+                                    <div class="avatar-ellipse d-flex align-items-center justify-content-center flex-shrink-0" style="width: 56px; height: 56px; background-color: #D6E4F0; border-radius: 50%; font-size: 26px;">👨‍⚕️</div>
                                     <div>
                                         <h5 class="fw-bold text-dark mb-1" style="font-size: 16px;">@(doctor.User?.Name ?? "Medical Specialist")</h5>
                                         <span class="badge badge-specialty-pill mb-2">@doctor.Specialty</span>
@@ -110,14 +128,19 @@
                                     </div>
                                 </div>
 
-                                <div class="pt-3 border-top mt-auto d-flex align-items-center justify-content-between">
+                                <div class="pt-3 border-top mt-auto d-flex align-items-center justify-content-between gap-2">
                                     <div>
                                         <span class="text-muted d-block" style="font-size: 11px; text-transform: uppercase;">Fee</span>
-                                        <span class="fw-bold text-primary-clinic" style="font-size: 16px;">Rs. @doctor.ConsultationFee.ToString("N0")</span>
+                                        <span class="fw-bold text-primary-clinic" style="font-size: 16px; color: #1F4E79;">Rs. @doctor.ConsultationFee.ToString("N0")</span>
                                     </div>
-                                    <button class="btn btn-book-appointment fw-semibold px-4 py-2" @onclick="RedirectToBooking">
-                                        Book Appointment
-                                    </button>
+                                    <div class="d-flex gap-2">
+                                        <a href="/doctors/@doctor.DoctorID" class="btn btn-outline-secondary btn-sm fw-semibold d-flex align-items-center px-3" style="border-radius: 8px; font-size: 13px; text-decoration: none;">
+                                            View Profile
+                                        </a>
+                                        <a href="/book/@doctor.DoctorID" class="btn btn-book-appointment fw-semibold px-4 py-2 text-decoration-none">
+                                            Book Now
+                                        </a>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -131,18 +154,13 @@
 
 <style>
     body { background-color: #F5F8FF !important; font-family: 'Inter', sans-serif !important; }
-    .text-primary-clinic { color: #1F4E79 !important; }
-    .filter-sidebar { border-radius: 12px; }
     .filter-group-btn { background: transparent; border: none; color: #4B5563; font-size: 13px; font-weight: 500; padding: 10px 14px; border-radius: 8px; width: 100%; transition: all 0.15s ease; }
     .filter-group-btn:hover { background-color: #F5F8FF; color: #1F4E79; }
     .filter-group-btn.active { background-color: #EBF3FB !important; color: #2E75B6 !important; font-weight: 600; }
     .btn-reset-filters { background-color: #F3F4F6; color: #4B5563; font-size: 12px; border: none; border-radius: 8px; }
     .btn-reset-filters:hover { background-color: #E5E7EB; color: #111827; }
-    .dashboard-search-box { border: 1px solid #E5E7EB; width: 100%; }
-    .dashboard-search-box input { font-size: 13px; color: #1A1A2E; }
-    .doctor-catalog-card { border-radius: 16px; transition: transform 0.2s ease, box-shadow 0.2s ease; }
+    .doctor-catalog-card { transition: transform 0.2s ease, box-shadow 0.2s ease; }
     .doctor-catalog-card:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(31,78,121,0.08) !important; }
-    .avatar-ellipse { width: 56px; height: 56px; background-color: #D6E4F0; border-radius: 50%; font-size: 26px; }
     .badge-specialty-pill { background-color: #EBF3FB; color: #2E75B6; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 6px; }
     .btn-book-appointment { background-color: #2E75B6; color: #FFFFFF; font-size: 13px; border-radius: 8px; border: none; transition: background-color 0.1s ease; }
     .btn-book-appointment:hover { background-color: #1F4E79; color: #FFFFFF; }
@@ -155,26 +173,27 @@
 
     private string selectedSpecialty = "All Specialties";
     private string currentSearchTerm = string.Empty;
+    private string bookingStatusMessage = string.Empty;
 
-    protected override async Task OnInitializedAsync()
+   protected override async Task OnInitializedAsync()
+{
+    specialties = await DbContext.Specialties.ToListAsync();
+    allDoctors = await DoctorService.GetDoctorsAsync(); // FIXED: Changed to match your exact service method
+
+    var uri = NavManager.ToAbsoluteUri(NavManager.Uri);
+
+    if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("search", out var searchVal))
     {
-        specialties = await DoctorService.GetSpecialtiesAsync();
-        allDoctors = await DoctorService.GetDoctorsAsync();
-
-        var uri = NavManager.ToAbsoluteUri(NavManager.Uri);
-        
-        if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("search", out var searchVal))
-        {
-            currentSearchTerm = searchVal.ToString();
-        }
-
-        if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("specialty", out var specialtyVal))
-        {
-            selectedSpecialty = specialtyVal.ToString();
-        }
-
-        FilterDoctorCollection();
+        currentSearchTerm = searchVal.ToString();
     }
+
+    if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("specialty", out var specialtyVal))
+    {
+        selectedSpecialty = specialtyVal.ToString();
+    }
+
+    FilterDoctorCollection();
+}
 
     private void ApplySpecialtyFilter(string specialtyName)
     {
@@ -192,22 +211,29 @@
     {
         if (allDoctors == null) return;
 
+        // Convert to queryable list for filtering
         var query = allDoctors.AsQueryable();
 
+        // CRITICAL: Filter out soft-deleted doctors so they never show up to patients
+        query = query.Where(d => d.IsDeleted == false);
+
+        // 1. Specialty Filter Logic
         if (!string.IsNullOrEmpty(selectedSpecialty) && selectedSpecialty != "All Specialties")
         {
             query = query.Where(d => d.Specialty.Equals(selectedSpecialty, StringComparison.OrdinalIgnoreCase));
         }
 
+        // 2. Search Text Input Filter Logic
         if (!string.IsNullOrWhiteSpace(currentSearchTerm))
         {
             var searchLower = currentSearchTerm.ToLower();
-            query = query.Where(d => 
+            query = query.Where(d =>
                 (d.User != null && d.User.Name.ToLower().Contains(searchLower)) ||
                 d.Specialty.ToLower().Contains(searchLower) ||
                 d.Qualification.ToLower().Contains(searchLower));
         }
 
+        // Materialize filtered results
         filteredDoctors = query.ToList();
     }
 
@@ -216,23 +242,5 @@
         selectedSpecialty = "All Specialties";
         currentSearchTerm = string.Empty;
         FilterDoctorCollection();
-    }
-
-    // UPDATED: Added complete asynchronous identity gate verification check 
-    private async Task RedirectToBooking()
-    {
-        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
-        var user = authState.User;
-
-        if (user.Identity != null && user.Identity.IsAuthenticated)
-        {
-            // Logged In: Let user pass smoothly to dashboard appointment setup
-            NavManager.NavigateTo("/dashboard");
-        }
-        else
-        {
-            // Guest Account: Reroute target to register/login system instantly
-            NavManager.NavigateTo("/login");
-        }
     }
 }

@@ -4,7 +4,11 @@
 
 @using Microsoft.AspNetCore.Components.Authorization
 @using SmartClinic.Services
+@using SmartClinic.Models
+@using SmartClinic.Data
+@using Microsoft.EntityFrameworkCore
 @inject IDoctorService DoctorService
+@inject ApplicationDbContext DbContext
 @inject NavigationManager NavManager
 @inject AuthenticationStateProvider AuthStateProvider
 
@@ -16,14 +20,15 @@
             <div class="col-lg-7 text-start ms-md-4">
                 <h1 class="hero-title fw-bold mb-3">Your Health, Our Priority</h1>
                 <p class="hero-subtext mb-4 opacity-85">Book appointments with top doctors instantly. AI-powered symptom checker helps you find the right specialist in seconds.</p>
-                
+
                 <div class="search-box-container p-2 bg-white d-flex align-items-center justify-content-between shadow-sm">
                     <div class="d-flex align-items-center flex-grow-1 px-2">
                         <span class="text-muted me-2">🔍</span>
-                        <input type="text" 
-                               class="form-control border-0 bg-transparent p-0 shadow-none search-placeholder text-dark" 
-                               placeholder="Search doctors, specialties, symptoms..." 
-                               @bind-value="searchQuery" 
+                        <input type="text"
+                               class="form-control border-0 bg-transparent p-0 shadow-none search-placeholder text-dark"
+                               placeholder="Search doctors, specialties, symptoms..."
+                               @bind-value="searchQuery"
+                               @bind-value:event="oninput"
                                @onkeydown="HandleKeyDown" />
                     </div>
                     <button class="btn btn-search text-white fw-semibold px-4 py-2" @onclick="ExecuteSearch">Search</button>
@@ -32,10 +37,22 @@
         </div>
 
         <div class="row stats-row-position text-start ms-md-4 g-4 g-md-0">
-            <div class="col-6 col-md-3"><div class="stat-num fw-bold">500+</div><div class="stat-lbl opacity-75">Doctors</div></div>
-            <div class="col-6 col-md-3"><div class="stat-num fw-bold">50k+</div><div class="stat-lbl opacity-75">Patients</div></div>
-            <div class="col-6 col-md-3"><div class="stat-num fw-bold">20+</div><div class="stat-lbl opacity-75">Specialties</div></div>
-            <div class="col-6 col-md-3"><div class="stat-num fw-bold">4.9★</div><div class="stat-lbl opacity-75">Rating</div></div>
+            <div class="col-6 col-md-3">
+                <div class="stat-num fw-bold">@doctorCount</div>
+                <div class="stat-lbl opacity-75">Doctors</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="stat-num fw-bold">@patientCount</div>
+                <div class="stat-lbl opacity-75">Patients</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="stat-num fw-bold">@specialtyCount</div>
+                <div class="stat-lbl opacity-75">Specialties</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="stat-num fw-bold">@averageRating.ToString("F1")★</div>
+                <div class="stat-lbl opacity-75">Avg Rating</div>
+            </div>
         </div>
     </div>
 </div>
@@ -103,7 +120,7 @@
                             </div>
                         </div>
                         <div class="d-flex align-items-center justify-content-between gap-2 pt-2 border-top">
-                            <button class="btn btn-book text-white btn-sm fw-semibold px-3 py-2" @onclick="() => BookDoctor(doctor.DoctorID)">Book Now</button>
+                            <button class="btn btn-book text-white btn-sm fw-semibold px-3 py-2" @onclick="() => NavigateToProfile(doctor.DoctorID)">Book Now</button>
                             <span class="badge badge-pill badge-available px-3 py-2">@(doctor.IsAvailable ? "Available" : "Away")</span>
                         </div>
                     </div>
@@ -114,32 +131,153 @@
 </div>
 
 <style>
-    body { background-color: #F5F8FF !important; font-family: 'Inter', sans-serif !important; }
-    .hero-section { background: linear-gradient(135deg, #1F4E79 0%, #0D2137 100%); min-height: 420px; padding-left: 80px; padding-right: 80px; }
-    .hero-title { font-size: 46px; color: #FFFFFF; margin-top: 50px; }
-    .hero-subtext { font-size: 18px; color: rgba(255, 255, 255, 0.85); max-width: 520px; }
-    .search-box-container { max-width: 580px; height: 64px; border-radius: 12px; }
-    .search-placeholder::placeholder { color: #6B7280; font-size: 15px; }
-    .btn-search { background-color: #0F9EA0; border-radius: 8px; font-size: 15px; white-space: nowrap; }
-    .btn-search:hover { background-color: #1F4E79; }
-    .stats-row-position { margin-top: 40px; padding-bottom: 30px; }
-    .stat-num { font-size: 22px; color: #FFFFFF; }
-    .stat-lbl { font-size: 13px; color: rgba(255, 255, 255, 0.75); }
-    .section-title { font-size: 22px; color: #1A1A2E; }
-    .section-subtext { font-size: 14px; color: #6B7280; }
-    .card-clinic { background-color: #FFFFFF; box-shadow: 0 2px 12px rgba(31,78,121,0.08); transition: all 0.2s ease; }
-    .card-clinic:hover { box-shadow: 0 8px 24px rgba(31,78,121,0.15); transform: translateY(-2px); }
-    .specialty-card { border-radius: 12px; height: 90px !important; position: relative; overflow: hidden; }
-    .card-strip { position: absolute; top: 0; left: 0; right: 0; height: 4px; background-color: #2E75B6; }
-    .card-title { font-size: 14px; color: #1A1A2E; }
-    .doctor-card { border-radius: 12px; min-height: 150px; }
-    .avatar-circle-frame { width: 60px; height: 60px; background-color: #D6E4F0; border-radius: 50%; font-size: 28px; }
-    .doc-meta-label { font-size: 12px; }
-    .rating-lbl { font-size: 12px; color: #E07B00; font-weight: 500; }
-    .btn-book { background-color: #2E75B6; border-radius: 6px; font-size: 12px; border: none; }
-    .btn-book:hover { background-color: #1F4E79; }
-    .badge-pill { border-radius: 20px; font-size: 12px; font-weight: 600; }
-    .badge-available { background-color: #E8F8EF; color: #1A9E52; }
+    body {
+        background-color: #F5F8FF !important;
+        font-family: 'Inter', sans-serif !important;
+    }
+
+    .hero-section {
+        background: linear-gradient(135deg, #1F4E79 0%, #0D2137 100%);
+        min-height: 420px;
+        padding-left: 80px;
+        padding-right: 80px;
+    }
+
+    .hero-title {
+        font-size: 46px;
+        color: #FFFFFF;
+        margin-top: 50px;
+    }
+
+    .hero-subtext {
+        font-size: 18px;
+        color: rgba(255, 255, 255, 0.85);
+        max-width: 520px;
+    }
+
+    .search-box-container {
+        max-width: 580px;
+        height: 64px;
+        border-radius: 12px;
+    }
+
+    .search-placeholder::placeholder {
+        color: #6B7280;
+        font-size: 15px;
+    }
+
+    .btn-search {
+        background-color: #0F9EA0;
+        border-radius: 8px;
+        font-size: 15px;
+        white-space: nowrap;
+    }
+
+        .btn-search:hover {
+            background-color: #1F4E79;
+        }
+
+    .stats-row-position {
+        margin-top: 40px;
+        padding-bottom: 30px;
+    }
+
+    .stat-num {
+        font-size: 22px;
+        color: #FFFFFF;
+    }
+
+    .stat-lbl {
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.75);
+    }
+
+    .section-title {
+        font-size: 22px;
+        color: #1A1A2E;
+    }
+
+    .section-subtext {
+        font-size: 14px;
+        color: #6B7280;
+    }
+
+    .card-clinic {
+        background-color: #FFFFFF;
+        box-shadow: 0 2px 12px rgba(31,78,121,0.08);
+        transition: all 0.2s ease;
+    }
+
+        .card-clinic:hover {
+            box-shadow: 0 8px 24px rgba(31,78,121,0.15);
+            transform: translateY(-2px);
+        }
+
+    .specialty-card {
+        border-radius: 12px;
+        height: 90px !important;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .card-strip {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background-color: #2E75B6;
+    }
+
+    .card-title {
+        font-size: 14px;
+        color: #1A1A2E;
+    }
+
+    .doctor-card {
+        border-radius: 12px;
+        min-height: 150px;
+    }
+
+    .avatar-circle-frame {
+        width: 60px;
+        height: 60px;
+        background-color: #D6E4F0;
+        border-radius: 50%;
+        font-size: 28px;
+    }
+
+    .doc-meta-label {
+        font-size: 12px;
+    }
+
+    .rating-lbl {
+        font-size: 12px;
+        color: #E07B00;
+        font-weight: 500;
+    }
+
+    .btn-book {
+        background-color: #2E75B6;
+        border-radius: 6px;
+        font-size: 12px;
+        border: none;
+    }
+
+        .btn-book:hover {
+            background-color: #1F4E79;
+        }
+
+    .badge-pill {
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .badge-available {
+        background-color: #E8F8EF;
+        color: #1A9E52;
+    }
 </style>
 
 @code {
@@ -147,11 +285,35 @@
     private List<Specialty>? specialties;
     private List<Doctor>? topDoctors;
 
+    // Numerical State Backers for Dashboard Metrics
+    private int doctorCount = 0;
+    private int patientCount = 0;
+    private int specialtyCount = 0;
+    private double averageRating = 0.0;
+
     protected override async Task OnInitializedAsync()
     {
+        // 1. Fetch data for UI components
         specialties = await DoctorService.GetSpecialtiesAsync();
         var allDoctors = await DoctorService.GetDoctorsAsync();
         topDoctors = allDoctors.OrderByDescending(d => d.Rating).ToList();
+
+        // 2. Fetch live metrics from database tables
+        // Counts only the doctors who haven't been soft-deleted
+        doctorCount = await DbContext.Doctors.CountAsync(d => !d.IsDeleted);
+
+        // Counts users whose explicit Role string parameter evaluates to "Patient"
+        patientCount = await DbContext.Users.CountAsync(u => u.Role == "Patient");
+
+        specialtyCount = await DbContext.Specialties.CountAsync();
+
+        // Safely calculate the aggregate system average across all active doctors
+        if (await DbContext.Doctors.AnyAsync(d => !d.IsDeleted))
+        {
+            averageRating = await DbContext.Doctors
+                .Where(d => !d.IsDeleted)
+                .AverageAsync(d => d.Rating);
+        }
     }
 
     private void ExecuteSearch()
@@ -171,22 +333,9 @@
         NavManager.NavigateTo($"/doctors?specialty={Uri.EscapeDataString(specialtyName)}");
     }
 
-    // UPDATED: Added complete multi-tier asynchronous session security validation checks
-    private async Task BookDoctor(int doctorId)
+    private void NavigateToProfile(int doctorId)
     {
-        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
-        var user = authState.User;
-
-        if (user.Identity != null && user.Identity.IsAuthenticated)
-        {
-            // Valid Authentication: Send user securely to booking channel dashboard
-            NavManager.NavigateTo("/dashboard");
-        }
-        else
-        {
-            // Missing Session Token: Force user back to security registration ledger
-            NavManager.NavigateTo("/login");
-        }
+        NavManager.NavigateTo($"/doctors/{doctorId}");
     }
 
     private void HandleKeyDown(KeyboardEventArgs e)

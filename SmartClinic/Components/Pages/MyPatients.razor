@@ -1,0 +1,149 @@
+﻿@page "/doctor/patients"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Doctor")]
+
+@using Microsoft.AspNetCore.Authorization
+@using SmartClinic.Models
+@using SmartClinic.Data
+@using Microsoft.EntityFrameworkCore
+@using System.Security.Claims
+
+@inject ApplicationDbContext DbContext
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavManager
+
+<style>
+
+    .sidebar .nav-link {
+        color: white !important;
+        font-weight: 500;
+        border-radius: 8px;
+        transition: 0.3s;
+    }
+
+    .sidebar .nav-link:hover {
+        background-color: rgba(255,255,255,0.1);
+        color: white !important;
+    }
+
+    .sidebar .nav-link.active-link {
+        background-color: rgba(255,255,255,0.15);
+        color: white !important;
+        font-weight: 600;
+    }
+
+</style>
+
+<div class="main-wrapper d-flex">
+
+    <!-- Sidebar -->
+    <div class="sidebar p-3"
+         style="width: 260px; background-color: #1F4E79; min-height: 100vh;">
+
+        <div class="mb-4 text-center text-white">
+            <h4 class="fw-bold">MediBook</h4>
+            <small>Doctor Portal</small>
+        </div>
+
+        <nav class="nav flex-column">
+
+            <a class="nav-link py-3"
+               href="/doctor/dashboard">
+                <i class="bi bi-grid me-2"></i>
+                Dashboard
+            </a>
+
+            <a class="nav-link py-3"
+               href="/doctor/schedule">
+                <i class="bi bi-calendar me-2"></i>
+                My Schedule
+            </a>
+
+            <a class="nav-link py-3 active-link"
+               href="/doctor/patients">
+                <i class="bi bi-people me-2"></i>
+                My Patients
+            </a>
+
+        </nav>
+
+    </div>
+
+    <!-- Main Content -->
+    <div class="content flex-grow-1 p-4"
+         style="background-color: #F5F8FF;">
+
+        <h3 class="fw-bold mb-4">My Patients</h3>
+
+        <div class="card border-0 shadow-sm">
+
+            <table class="table table-hover align-middle mb-0">
+
+                <thead class="table-light">
+
+                    <tr>
+                        <th class="p-3">Patient Name</th>
+                        <th class="p-3">Email</th>
+                        <th class="p-3">Action</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @foreach (var patient in distinctPatients)
+                    {
+                        <tr>
+
+                            <td class="p-3">
+                                <strong>@patient.Name</strong>
+                            </td>
+
+                            <td class="p-3">
+                                @patient.Email
+                            </td>
+
+                            <td class="p-3">
+
+                                <button class="btn btn-sm btn-primary"
+                                        @onclick='() => NavManager.NavigateTo($"/doctor/patient-history/{patient.Id}")'>
+
+                                    View History
+
+                                </button>
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</div>
+
+@code {
+
+    private List<AppUser> distinctPatients = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState =
+            await AuthStateProvider.GetAuthenticationStateAsync();
+
+        string userId =
+            authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "";
+
+        distinctPatients = await DbContext.Appointments
+            .Where(a => a.Doctor!.UserID == userId)
+            .Select(a => a.Patient!)
+            .Distinct()
+            .ToListAsync();
+    }
+
+}

@@ -1,0 +1,289 @@
+﻿@page "/doctor/consultation/{AppointmentId:int}"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Doctor")]
+
+@using SmartClinic.Models
+@using SmartClinic.Data
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Authorization
+@using System.Security.Claims
+@inject ApplicationDbContext DbContext
+@inject NavigationManager NavManager
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Patient Consultation - MediBook</PageTitle>
+
+<div class="page-header text-white d-flex flex-column justify-content-center" style="background-color: #1F4E79; height: 100px; padding-left: 80px; padding-right: 80px;">
+    <div class="container px-md-4">
+        <h1 class="fw-bold mb-1" style="font-size: 28px;">📝 Live Clinical Consultation</h1>
+        <p class="mb-0 opacity-80" style="font-size: 14px;">Examine case metrics, document diagnostic summaries, and issue prescriptions.</p>
+    </div>
+</div>
+
+<div class="container px-md-5 my-5" style="margin-bottom: 60px;">
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="text-muted mt-2 small">Syncing patient appointment file lines...</p>
+        </div>
+    }
+    else if (currentAppointment == null)
+    {
+        <div class="alert alert-danger text-center shadow-sm">
+            <h5>⚠️ Error: Consultation record context link broken or invalid.</h5>
+            <a href="/doctor/dashboard" class="btn btn-secondary mt-2">Return to Dashboard</a>
+        </div>
+    }
+    else
+    {
+        <div class="row g-4">
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm p-4 bg-white mb-4" style="border-radius: 14px;">
+                    <h5 class="fw-bold text-dark mb-3" style="font-size: 16px;">👤 Patient Information</h5>
+                    <div class="p-3 rounded-3 bg-light border mb-3">
+                        <h6 class="fw-bold text-dark mb-1">@(currentAppointment.Patient?.Name)</h6>
+                        <span class="text-muted small d-block"><strong>Email:</strong> @(currentAppointment.Patient?.Email)</span>
+                        <span class="badge px-2 py-1 mt-2 state-urgency @currentAppointment.Urgency.ToLower()">
+                            🚨 @currentAppointment.Urgency Priority
+                        </span>
+                    </div>
+
+                    <span class="text-secondary small text-uppercase fw-bold d-block mb-1" style="font-size: 11px;">📋 Patient Booking Notes</span>
+                    <div class="p-3 bg-light rounded-3 border text-muted small italic mb-0" style="line-height: 1.5;">
+                        "@currentAppointment.PatientNotes"
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-8">
+                <div class="card border-0 shadow-sm p-4 bg-white" style="border-radius: 14px;">
+                    
+                    @if (!string.IsNullOrEmpty(alertMessage))
+                    {
+                        <div class="alert alert-warning border-0 small p-3 mb-3" role="alert">
+                            @alertMessage
+                        </div>
+                    }
+
+                    <div class="mb-4">
+                        <label class="form-label text-dark fw-bold" style="font-size: 15px;">🔍 Clinical Diagnosis Summary</label>
+                        <textarea class="form-control" rows="3" placeholder="Type primary diagnostic evaluation summaries (e.g. Acute Viral Bronchitis, Migraine headache)..." @bind="diagnosisText"></textarea>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label text-dark fw-bold d-block mb-2" style="font-size: 15px;">💊 Rx Medical Prescription Rows</label>
+                        
+                        <div class="p-3 bg-light rounded-3 border mb-3">
+                            <div class="row g-2">
+                                <div class="col-md-4">
+                                    <input type="text" class="form-control form-control-sm" placeholder="Medicine Name..." @bind="newMedName" />
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="text" class="form-control form-control-sm" placeholder="Dosage (500mg)..." @bind="newMedDosage" />
+                                </div>
+                                <div class="col-md-3">
+                                    <select class="form-select form-select-sm" @bind="newMedFrequency">
+                                        <option value="Once Daily (1-0-0)">Once Daily (1-0-0)</option>
+                                        <option value="Twice Daily (1-0-1)">Twice Daily (1-0-1)</option>
+                                        <option value="Thrice Daily (1-1-1)">Thrice Daily (1-1-1)</option>
+                                        <option value="As Needed (PRN)">As Needed (PRN)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="text" class="form-control form-control-sm" placeholder="Duration (5 Days)..." @bind="newMedDuration" />
+                                </div>
+                                <div class="col-md-1 text-end">
+                                    <button type="button" class="btn btn-primary btn-sm w-100" style="background-color: #2E75B6;" @onclick="AddMedicineRow">➕</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        @if (!medicineItems.Any())
+                        {
+                            <p class="text-muted font-italic text-center small py-3 border border-dashed rounded bg-white">No custom medications compiled yet.</p>
+                        }
+                        else
+                        {
+                            <div class="table-responsive border rounded bg-white">
+                                <table class="table align-middle custom-table mb-0 small">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Medicine</th>
+                                            <th>Dosage</th>
+                                            <th>Frequency</th>
+                                            <th>Duration</th>
+                                            <th class="text-end">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var med in medicineItems)
+                                        {
+                                            <tr>
+                                                <td class="fw-bold text-dark">@med.MedicineName</td>
+                                                <td>@med.Dosage</td>
+                                                <td><span class="badge bg-light text-primary border">@med.Frequency</span></td>
+                                                <td>@med.Duration</td>
+                                                <td class="text-end">
+                                                    <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" @onclick="() => RemoveMedicineRow(med)">✕</button>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="d-flex justify-content-between pt-3 border-top mt-5">
+                        <a href="/doctor/dashboard" class="btn btn-secondary px-4">← Back to Queue</a>
+                        <button type="button" class="btn btn-success px-5 fw-bold" disabled="@isSubmitting" @onclick="SubmitConsultationSummary">
+                            @if (isSubmitting)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2"></span>
+                                <span>Saving Rx Record...</span>
+                            }
+                            else
+                            {
+                                <span>Submit Treatment Summary ✔️</span>
+                            }
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    body { background-color: #F5F8FF !important; }
+    .state-urgency { border-radius: 6px; font-size: 11px; font-weight: 600; padding: 4px 8px; }
+    .state-urgency.routine { background-color: #E8F5E9; color: #2E7D32; }
+    .state-urgency.moderate { background-color: #FFF3E0; color: #EF6C00; }
+    .state-urgency.urgent { background-color: #FFEBEE; color: #C62828; }
+    .custom-table th { padding: 10px; font-size: 12px; font-weight: 600; color: #6B7280; }
+    .custom-table td { padding: 10px; border-bottom: 1px solid #F3F4F6; }
+</style>
+
+@code {
+    [Parameter] public int AppointmentId { get; set; }
+
+    private bool isLoading = true;
+    private bool isSubmitting = false;
+    private string alertMessage = string.Empty;
+
+    private Appointment? currentAppointment;
+    private string diagnosisText = string.Empty;
+
+    private string newMedName = string.Empty;
+    private string newMedDosage = string.Empty;
+    private string newMedFrequency = "Once Daily (1-0-0)";
+    private string newMedDuration = "5 Days";
+
+    private List<PrescriptionMedicine> medicineItems = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        alertMessage = string.Empty;
+
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            string doctorUserId = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+
+            currentAppointment = await DbContext.Appointments
+                .Include(a => a.Patient)
+                .Include(a => a.Doctor)
+                .FirstOrDefaultAsync(a => a.AppointmentID == AppointmentId);
+
+            if (currentAppointment == null || currentAppointment.Doctor?.UserID != doctorUserId)
+            {
+                currentAppointment = null; 
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error mapping context values: {ex.Message}");
+        }
+
+        isLoading = false;
+    }
+
+    private void AddMedicineRow()
+    {
+        if (string.IsNullOrWhiteSpace(newMedName))
+        {
+            alertMessage = "⚠️ Medication Entry Requirement: Medicine Name field cannot be left blank.";
+            return;
+        }
+
+        alertMessage = string.Empty;
+
+        var tempMedicine = new PrescriptionMedicine
+        {
+            MedicineName = newMedName.Trim(),
+            Dosage = string.IsNullOrWhiteSpace(newMedDosage) ? "As Directed" : newMedDosage.Trim(),
+            Frequency = newMedFrequency,
+            Duration = newMedDuration.Trim()
+        };
+
+        medicineItems.Add(tempMedicine);
+
+        newMedName = string.Empty;
+        newMedDosage = string.Empty;
+    }
+
+    private void RemoveMedicineRow(PrescriptionMedicine targetedRow)
+    {
+        medicineItems.Remove(targetedRow);
+    }
+
+    private async Task SubmitConsultationSummary()
+    {
+        if (currentAppointment == null) return;
+
+        if (string.IsNullOrWhiteSpace(diagnosisText))
+        {
+            alertMessage = "⚠️ Diagnostic Validation Failure: Please supply primary clinical diagnosis details.";
+            return;
+        }
+
+        isSubmitting = true;
+        alertMessage = string.Empty;
+
+        try
+        {
+            // FIXED: Created using exact parameters matched to model properties (IssuedDate, DoctorID, PatientID)
+            var patientPrescription = new Prescription
+            {
+                AppointmentID = AppointmentId,
+                DoctorID = currentAppointment.DoctorID,
+                PatientID = currentAppointment.PatientID,
+                Diagnosis = diagnosisText.Trim(),
+                IssuedDate = DateTime.Now
+            };
+
+            DbContext.Prescriptions.Add(patientPrescription);
+            await DbContext.SaveChangesAsync(); 
+
+            foreach (var med in medicineItems)
+            {
+                med.PrescriptionID = patientPrescription.PrescriptionID;
+                DbContext.PrescriptionMedicines.Add(med);
+            }
+
+            currentAppointment.Status = "Completed";
+            await DbContext.SaveChangesAsync(); 
+
+            NavManager.NavigateTo("/doctor/dashboard");
+        }
+        catch (Exception ex)
+        {
+            alertMessage = $"⚠️ Database saving exception breakout: {ex.Message}";
+            isSubmitting = false;
+        }
+    }
+}

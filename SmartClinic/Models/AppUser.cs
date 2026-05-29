@@ -18,5 +18,8 @@ namespace SmartClinic.Models
         public string Role { get; set; } = string.Empty; // Patient, Doctor, Admin
 
         public DateTime CreatedAt { get; set; } = DateTime.Now;
+
+        // In AppUser.cs
+        public bool IsFirstLogin { get; set; } = true;
     }
 }

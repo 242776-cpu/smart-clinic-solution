@@ -1,0 +1,154 @@
+﻿@page "/admin/add-doctor"
+@layout SmartClinic.Components.Layout.MainLayout
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using SmartClinic.Data
+@using SmartClinic.Models
+
+@inject ApplicationDbContext DbContext
+@inject UserManager<AppUser> UserManager
+@inject RoleManager<IdentityRole> RoleManager
+@inject NavigationManager NavManager
+
+<div class="p-4" style="max-width: 600px; margin: auto;">
+    <h3 class="fw-bold mb-4">Add New Doctor</h3>
+
+    <div class="card p-4 shadow-sm border-0 rounded-4">
+        <div class="mb-3">
+            <label>Full Name</label>
+            <input class="form-control" @bind="name" />
+        </div>
+
+        <div class="mb-3">
+            <label>Email</label>
+            <input class="form-control" @bind="email" />
+        </div>
+
+        <div class="mb-3">
+            <label>Specialty</label>
+            <select class="form-control" @bind="specialty">
+                <option value="">Select Specialty</option>
+                @foreach (var s in specialties)
+                {
+                    <option value="@s.Name">@s.Name</option>
+                }
+            </select>
+        </div>
+
+        <div class="mb-3">
+            <label>Qualification</label>
+            <input class="form-control" @bind="qualification" />
+        </div>
+
+        <div class="mb-3">
+            <label>Consultation Fee</label>
+            <input type="number" class="form-control" @bind="fee" />
+        </div>
+
+        <div class="mb-3">
+            <label>Bio</label>
+            <textarea class="form-control" @bind="bio"></textarea>
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger">@errorMessage</div>
+        }
+
+        <button class="btn btn-primary w-100" @onclick="CreateDoctor">
+            Create Doctor Account
+        </button>
+    </div>
+</div>
+
+@code {
+    // Form fields
+    private string name = string.Empty;
+    private string email = string.Empty;
+    private string specialty = string.Empty;
+    private string qualification = string.Empty;
+    private string bio = string.Empty;
+    private decimal fee;
+
+    private string? errorMessage;
+
+    // Loaded once (IMPORTANT)
+    private List<Specialty> specialties = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        specialties = await DbContext.Specialties.AsNoTracking().ToListAsync();
+    }
+
+    private async Task CreateDoctor()
+    {
+        errorMessage = null;
+
+        // Basic validation
+        if (string.IsNullOrWhiteSpace(name) ||
+            string.IsNullOrWhiteSpace(email) ||
+            string.IsNullOrWhiteSpace(specialty) ||
+            string.IsNullOrWhiteSpace(qualification) ||
+            string.IsNullOrWhiteSpace(bio) ||
+            fee <= 0)
+        {
+            errorMessage = "All fields are required.";
+            return;
+        }
+
+        try
+        {
+            // Ensure Doctor role exists
+            if (!await RoleManager.RoleExistsAsync("Doctor"))
+            {
+                await RoleManager.CreateAsync(new IdentityRole("Doctor"));
+            }
+
+            // Create user
+            var user = new AppUser
+            {
+                UserName = email,
+                Email = email,
+                Name = name,
+                Role = "Doctor",
+                IsFirstLogin = true
+            };
+
+            var createUserResult = await UserManager.CreateAsync(user, "Doctor123!");
+
+            if (!createUserResult.Succeeded)
+            {
+                errorMessage = string.Join(", ",
+                    createUserResult.Errors.Select(e => e.Description));
+                return;
+            }
+
+            await UserManager.AddToRoleAsync(user, "Doctor");
+
+            // Create doctor profile
+            var doctor = new Doctor
+            {
+                UserID = user.Id,
+                Specialty = specialty,
+                Qualification = qualification,
+                Bio = bio,
+                ConsultationFee = fee,
+                IsAvailable = false
+            };
+
+            DbContext.Doctors.Add(doctor);
+            await DbContext.SaveChangesAsync();
+
+            NavManager.NavigateTo("/admin/doctors");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Failed to create doctor. Check logs.";
+            Console.WriteLine(ex.ToString());
+        }
+    }
+}

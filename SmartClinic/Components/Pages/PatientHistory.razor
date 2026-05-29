@@ -1,0 +1,75 @@
+﻿@page "/doctor/patient-history/{PatientId}"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Doctor")]
+
+@using SmartClinic.Models
+@using SmartClinic.Data
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Authorization  @* <--- ADD THIS LINE TO FIX THE ERROR *@
+@using System.Security.Claims
+@inject ApplicationDbContext DbContext
+
+<PageTitle>Patient History - MediBook</PageTitle>
+
+<div class="container py-4">
+    @if (patient == null) { <p>Loading medical file...</p> }
+    else
+    {
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h3 class="fw-bold">Medical File: @patient.Name</h3>
+            <a href="/doctor/dashboard" class="btn btn-outline-secondary">← Back to Queue</a>
+        </div>
+
+        <div class="row">
+            <div class="col-md-6">
+                <h5 class="mb-3">Visit History</h5>
+                @foreach (var appt in appointments.OrderByDescending(a => a.AppointmentDateTime))
+                {
+                    <div class="card mb-3 p-3 shadow-sm border-0">
+                        <div class="d-flex justify-content-between">
+                            <strong>@appt.AppointmentDateTime.ToString("dd MMM yyyy")</strong>
+                            <span class="badge bg-success">@appt.Status</span>
+                        </div>
+                        <p class="text-muted small">Diagnosis: @(appt.Prescription?.Diagnosis ?? "No diagnosis recorded")</p>
+                    </div>
+                }
+            </div>
+
+            <div class="col-md-6">
+                <h5 class="mb-3">Prescription Archive</h5>
+                @foreach (var rx in prescriptions)
+                {
+                    <div class="card mb-3 p-3 shadow-sm border-0 bg-light">
+                        <div class="d-flex justify-content-between">
+                            <h6>Rx Issued: @rx.IssuedDate.ToString("dd MMM yyyy")</h6>
+                            <button class="btn btn-sm btn-primary" @onclick="() => selectedRx = rx">View Details</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string PatientId { get; set; } = string.Empty;
+    private AppUser? patient;
+    private List<Appointment> appointments = new();
+    private List<Prescription> prescriptions = new();
+    private Prescription? selectedRx;
+
+    protected override async Task OnInitializedAsync()
+    {
+        patient = await DbContext.Users.FindAsync(PatientId);
+        appointments = await DbContext.Appointments
+            .Include(a => a.Prescription)
+            .Where(a => a.PatientID == PatientId)
+            .ToListAsync();
+            
+        prescriptions = await DbContext.Prescriptions
+            .Where(p => p.PatientID == PatientId)
+            .Include(p => p.Medicines)
+            .ToListAsync();
+    }
+}

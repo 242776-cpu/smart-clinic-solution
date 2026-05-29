@@ -2,6 +2,18 @@
 @layout SmartClinic.Components.Layout.MainLayout
 @rendermode InteractiveServer
 
+@using Microsoft.AspNetCore.Components.Authorization
+@using SmartClinic.Models
+@using SmartClinic.Data
+@using Microsoft.EntityFrameworkCore
+@using System.Net.Http.Json
+@using System.Security.Claims
+@inject NavigationManager NavManager
+@inject ApplicationDbContext DbContext
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@inject AuthenticationStateProvider AuthStateProvider
+@implements IDisposable
+
 <PageTitle>AI Symptom Checker - MediBook</PageTitle>
 
 <div class="page-header text-white d-flex flex-column justify-content-center">
@@ -39,12 +51,13 @@
                     <div class="text-input-wrapper p-3">
                         <textarea class="form-control border-0 bg-transparent p-0 shadow-none custom-textarea" 
                                   rows="3" 
+                                  @bind="customDescription"
                                   placeholder="e.g. I have had fever for 2 days with body aches and sore throat..."></textarea>
                     </div>
                 </div>
 
                 <div class="d-flex align-items-center gap-3 mb-4 pt-1">
-                    <button class="btn btn-analyze text-white fw-semibold d-inline-flex align-items-center gap-2">
+                    <button class="btn btn-analyze text-white fw-semibold d-inline-flex align-items-center gap-2" @onclick="RunDiagnosticAnalysis">
                         🤖 Analyze Symptoms
                     </button>
                     <button class="btn btn-clear-all fw-semibold" @onclick="ClearSelections">
@@ -65,51 +78,65 @@
             <div class="results-panel p-4 border-0 shadow-sm h-100">
                 <h5 class="fw-bold text-dark mb-4 panel-main-label">Your Result</h5>
 
-                <div class="ai-result-card p-4 border-0 mb-4">
-                    <span class="recommendation-lbl d-block mb-1">🩺 Recommended Doctor</span>
-                    <h3 class="fw-bold text-primary-clinic mb-3 doctor-type">General Physician</h3>
-                    <span class="badge badge-pill badge-moderate mb-3">Moderate Urgency</span>
-                    <p class="mb-0 text-muted small-lbl">Book within 24 hours</p>
-                </div>
-
-                <div class="mb-4">
-                    <h6 class="fw-semibold text-dark mb-2 section-label">AI Advice</h6>
-                    <div class="advice-box p-3 border-0">
-                        <p class="mb-0 text-muted small-text">
-                            Based on your symptoms (Fever, Headache, Cough), you likely have a viral infection. Rest, stay hydrated, and see a General Physician if symptoms persist beyond 3 days.
-                        </p>
+                @if (isAnalyzing)
+                {
+                    <div class="text-center py-5">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p class="text-muted mt-2 small">Consulting Neural Networks...</p>
                     </div>
-                </div>
-
-                <div>
-                    <h6 class="fw-semibold text-dark mb-3 section-label">Available Doctors</h6>
-                    <div class="d-flex flex-column gap-3">
-                        
-                        <div class="matched-doctor-item p-2 d-flex align-items-center justify-content-between border-0 shadow-sm">
-                            <div class="d-flex align-items-center gap-2">
-                                <div class="mini-avatar-ellipse d-flex align-items-center justify-content-center">👨‍⚕️</div>
-                                <div>
-                                    <h6 class="fw-semibold text-dark mb-0 mini-doc-name">Dr. Sarah Ahmed</h6>
-                                    <span class="text-muted mini-doc-meta">Gen. Physician • ⭐ 4.9</span>
-                                </div>
-                            </div>
-                            <button class="btn btn-mini-book btn-sm text-white fw-semibold px-3">Book</button>
-                        </div>
-
-                        <div class="matched-doctor-item p-2 d-flex align-items-center justify-content-between border-0 shadow-sm">
-                            <div class="d-flex align-items-center gap-2">
-                                <div class="mini-avatar-ellipse d-flex align-items-center justify-content-center">👨‍⚕️</div>
-                                <div>
-                                    <h6 class="fw-semibold text-dark mb-0 mini-doc-name">Dr. Ali Raza</h6>
-                                    <span class="text-muted mini-doc-meta">Gen. Physician • ⭐ 4.8</span>
-                                </div>
-                            </div>
-                            <button class="btn btn-mini-book btn-sm text-white fw-semibold px-3">Book</button>
-                        </div>
-
+                }
+                else
+                {
+                    <div class="ai-result-card p-4 border-0 mb-4">
+                        <span class="recommendation-lbl d-block mb-1">💡 Recommended Doctor</span>
+                        <h3 class="fw-bold text-primary-clinic mb-3 doctor-type">@recommendedSpecialty</h3>
+                        <span class="badge badge-pill @(urgencyRating.Contains("High") ? "bg-danger text-white" : "badge-moderate") mb-3">
+                            @urgencyRating
+                        </span>
+                        <p class="mb-0 text-muted small-lbl">AI Suggested Care Urgency</p>
                     </div>
-                </div>
 
+                    <div class="mb-4">
+                        <h6 class="fw-semibold text-dark mb-2 section-label">AI Advice</h6>
+                        <div class="advice-box p-3 border-0">
+                            <p class="mb-0 text-muted small-text">
+                                @aiAdviceSummary
+                            </p>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h6 class="fw-semibold text-dark mb-3 section-label">Available Doctors</h6>
+                        <div class="d-flex flex-column gap-3">
+                            @if (matchedDoctorsList == null)
+                            {
+                                <span class="text-muted font-italic text-xxs">Loading context catalog roster...</span>
+                            }
+                            else if (!matchedDoctorsList.Any())
+                            {
+                                <span class="text-muted font-italic text-xxs">No specific doctors found on roster matching this specialized group profile.</span>
+                            }
+                            else
+                            {
+                                @foreach (var doc in matchedDoctorsList)
+                                {
+                                    <div class="matched-doctor-item p-2 d-flex align-items-center justify-content-between border-0 shadow-sm" style="background-color: #F5F8FF; border-radius: 8px; height: 56px;">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="mini-avatar-ellipse d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #D6E4F0; border-radius: 50%; font-size: 20px;">👨‍⚕️</div>
+                                            <div>
+                                                <h6 class="fw-semibold text-dark mb-0 mini-doc-name" style="font-size: 13px;">@(doc.User?.Name ?? "Specialist")</h6>
+                                                <span class="text-muted mini-doc-meta" style="font-size: 11px;">@doc.Specialty • Rs. @doc.ConsultationFee.ToString("N0")</span>
+                                            </div>
+                                        </div>
+                                        <a href="/doctors/@doc.DoctorID" class="btn btn-mini-book btn-sm text-white fw-semibold px-3 d-flex align-items-center text-decoration-none" style="background-color: #2E75B6; border-radius: 6px; font-size: 11px; height: 28px; border: none;">
+                                            View Profile
+                                        </a>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </div>
+                }
             </div>
         </div>
 
@@ -117,182 +144,95 @@
 </div>
 
 <style>
-    /* TYPOGRAPHY AND CORE STYLING VARIABLES */
-    body {
-        background-color: #F5F8FF !important;
-        font-family: 'Inter', sans-serif !important;
-    }
+    body { background-color: #F5F8FF !important; font-family: 'Inter', sans-serif !important; }
     .text-primary-clinic { color: #1F4E79 !important; }
-
-    /* FIGMA SCREEN LAYOUT SPECIFICATIONS */
-    .page-header {
-        background-color: #1F4E79;
-        height: 100px;
-        padding-left: 80px;
-        padding-right: 80px;
-    }
+    .page-header { background-color: #1F4E79; height: 100px; padding-left: 80px; padding-right: 80px; }
     .header-title { font-size: 28px; }
     .header-subtitle { font-size: 14px; }
-
-    /* CONTAINER PANEL COMPONENTS */
-    .input-panel, .results-panel {
-        background-color: #FFFFFF;
-        border-radius: 16px;
-    }
+    .input-panel, .results-panel { background-color: #FFFFFF; border-radius: 16px; }
     .sub-panel-title { font-size: 20px; color: #1A1A2E; }
     .panel-main-label { font-size: 18px; color: #1A1A2E; }
     .section-label { font-size: 13px; }
-
-    /* CLICKABLE SYMPTOM CHIPS UI RULES */
-    .symptom-chip {
-        background-color: #F0F0F0;
-        color: #6B7280;
-        font-size: 12px;
-        font-weight: 500;
-        padding: 8px 12px;
-        border-radius: 17px;
-        border: 2px solid transparent;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        transition: all 0.15s ease;
-    }
-    .symptom-chip:hover {
-        border-color: #2E75B6;
-        color: #1A1A2E;
-    }
-    .symptom-chip.selected {
-        background-color: #2E75B6 !important;
-        color: #FFFFFF !important;
-        font-weight: 600;
-    }
-
-    /* CUSTOM FREE TEXT DESCRIPTION FIELD */
-    .text-input-wrapper {
-        background-color: #F5F8FF;
-        border: 1px solid #E5E7EB;
-        border-radius: 8px;
-    }
-    .custom-textarea {
-        font-size: 13px;
-        resize: none;
-    }
-    .custom-textarea::placeholder {
-        color: rgba(107, 114, 128, 0.6);
-    }
-
-    /* PRIMARY WORKFLOW EXECUTION BUTTONS */
-    .btn-analyze {
-        background-color: #2E75B6;
-        border-radius: 10px;
-        font-size: 15px;
-        height: 52px;
-        padding: 0 24px;
-        border: none;
-    }
+    .symptom-chip { background-color: #F0F0F0; color: #6B7280; font-size: 12px; font-weight: 500; padding: 8px 12px; border-radius: 17px; border: 2px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: all 0.15s ease; }
+    .symptom-chip:hover { border-color: #2E75B6; color: #1A1A2E; }
+    .symptom-chip.selected { background-color: #2E75B6 !important; color: #FFFFFF !important; font-weight: 600; }
+    .text-input-wrapper { background-color: #F5F8FF; border: 1px solid #E5E7EB; border-radius: 8px; }
+    .custom-textarea { font-size: 13px; resize: none; }
+    .custom-textarea::placeholder { color: rgba(107, 114, 128, 0.6); }
+    .btn-analyze { background-color: #2E75B6; border-radius: 10px; font-size: 15px; height: 52px; padding: 0 24px; border: none; }
     .btn-analyze:hover { background-color: #1F4E79; }
-    
-    .btn-clear-all {
-        background-color: #F5F8FF;
-        color: #6B7280;
-        font-size: 12px;
-        height: 30px;
-        padding: 0 16px;
-        border-radius: 6px;
-        border: none;
-    }
+    .btn-clear-all { background-color: #F5F8FF; color: #6B7280; font-size: 12px; height: 30px; padding: 0 16px; border-radius: 6px; border: none; }
     .btn-clear-all:hover { background-color: #E5E7EB; color: #1A1A2E; }
-
-    /* DISCLAIMER AND WARNING CHIPS BLOCK */
-    .disclaimer-box {
-        background-color: #FFF3E0;
-        border-radius: 8px;
-        max-width: 760px;
-    }
-    .disclaimer-text {
-        color: #E07B00;
-        font-weight: 500;
-    }
-
-    /* FIGMA RECOMMENDED RESULTS TOP MODULE CARD */
-    .ai-result-card {
-        background-color: #EBF3FB;
-        border-radius: 12px;
-    }
+    .disclaimer-box { background-color: #FFF3E0; border-radius: 8px; max-width: 760px; }
+    .disclaimer-text { color: #E07B00; font-weight: 500; }
+    .ai-result-card { background-color: #EBF3FB; border-radius: 12px; }
     .recommendation-lbl { font-size: 12px; color: #6B7280; }
     .doctor-type { font-size: 22px; }
     .small-lbl { font-size: 12px; }
-
-    /* ACTION PILLS FRAMEWORK */
-    .badge-pill {
-        border-radius: 15px;
-        font-size: 12px;
-        font-weight: 600;
-        padding: 6px 14px;
-        display: inline-block;
-    }
-    .badge-moderate {
-        background-color: #FFF3E0;
-        color: #E07B00;
-    }
-
-    /* AUTOMATED ADVICE BOX CONTEXT FILTER */
-    .advice-box {
-        background-color: #F5F8FF;
-        border-radius: 8px;
-    }
+    .badge-pill { border-radius: 15px; font-size: 12px; font-weight: 600; padding: 6px 14px; display: inline-block; }
+    .badge-moderate { background-color: #FFF3E0; color: #E07B00; }
+    .advice-box { background-color: #F5F8FF; border-radius: 8px; }
     .small-text { font-size: 12px; line-height: 1.6; }
-
-    /* DIRECTORY SUB-CARD TEMPLATES */
-    .matched-doctor-item {
-        background-color: #F5F8FF;
-        border-radius: 8px;
-        height: 56px;
-    }
-    .mini-avatar-ellipse {
-        width: 36px;
-        height: 36px;
-        background-color: #D6E4F0;
-        border-radius: 50%;
-        font-size: 20px;
-    }
+    .mini-avatar-ellipse { width: 36px; height: 36px; background-color: #D6E4F0; border-radius: 50%; font-size: 20px; }
     .mini-doc-name { font-size: 13px; }
     .mini-doc-meta { font-size: 11px; }
-    
-    .btn-mini-book {
-        background-color: #2E75B6;
-        border-radius: 6px;
-        font-size: 11px;
-        height: 28px;
-        border: none;
-    }
+    .btn-mini-book { background-color: #2E75B6; border-radius: 6px; font-size: 11px; height: 28px; border: none; }
     .btn-mini-book:hover { background-color: #1F4E79; }
 </style>
 
 @code {
-    // Structural wrapper class representing interactive selectable state values
     private class SymptomModel
     {
         public string Name { get; set; } = string.Empty;
         public bool IsSelected { get; set; }
     }
 
-    // Explicit dummy mock array populating chip values inside layout scope
+    private class GeminiRequest { public List<Content> contents { get; set; } = new(); }
+    private class Content { public List<Part> parts { get; set; } = new(); }
+    private class Part { public string text { get; set; } = string.Empty; }
+
+    private static readonly HashSet<string> ValidSpecialties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Cardiology", "Dermatology", "Pediatrics", "Dentistry",
+        "Orthopedics", "Gastroenterology", "General Physician"
+    };
+
+    private static readonly string[] NegationWords = { "no ", "not ", "without ", "never ", "don't have ", "dont have " };
+
+    private string customDescription = string.Empty;
+    private string recommendedSpecialty = "General Physician";
+    private string urgencyRating = "Moderate Urgency";
+    private string aiAdviceSummary = "Select your current physiological symptoms and trigger analysis to populate targeted medical guidance vectors.";
+    private bool isAnalyzing = false;
+
+    private List<Doctor>? matchedDoctorsList;
+    private readonly HttpClient _httpClient = new();
+
     private List<SymptomModel> commonSymptoms = new()
     {
-        new() { Name = "Fever", IsSelected = true },
-        new() { Name = "Headache", IsSelected = true },
-        new() { Name = "Cough", IsSelected = true },
-        new() { Name = "Sore Throat", IsSelected = false },
-        new() { Name = "Chest Pain", IsSelected = false },
-        new() { Name = "Fatigue", IsSelected = false },
-        new() { Name = "Nausea", IsSelected = false },
-        new() { Name = "Back Pain", IsSelected = false },
-        new() { Name = "Skin Rash", IsSelected = false },
-        new() { Name = "Eye Pain", IsSelected = false },
-        new() { Name = "Joint Pain", IsSelected = false },
+        new() { Name = "Fever",               IsSelected = false },
+        new() { Name = "Headache",            IsSelected = false },
+        new() { Name = "Cough",               IsSelected = false },
+        new() { Name = "Sore Throat",         IsSelected = false },
+        new() { Name = "Chest Pain",          IsSelected = false },
+        new() { Name = "Fatigue",             IsSelected = false },
+        new() { Name = "Nausea",              IsSelected = false },
+        new() { Name = "Back Pain",           IsSelected = false },
+        new() { Name = "Skin Rash",           IsSelected = false },
+        new() { Name = "Eye Pain",            IsSelected = false },
+        new() { Name = "Joint Pain",          IsSelected = false },
         new() { Name = "Shortness of Breath", IsSelected = false }
     };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMatchingDoctors();
+    }
+
+    public void Dispose()
+    {
+        _httpClient.Dispose();
+    }
 
     private void ToggleSymptom(SymptomModel symptom)
     {
@@ -301,9 +241,216 @@
 
     private void ClearSelections()
     {
+        customDescription = string.Empty;
         foreach (var symptom in commonSymptoms)
-        {
             symptom.IsSelected = false;
+
+        recommendedSpecialty = "General Physician";
+        urgencyRating        = "Moderate Urgency";
+        aiAdviceSummary      = "Select your symptoms and trigger analytical calculation engine passes.";
+        matchedDoctorsList   = null;
+    }
+
+    private async Task RunDiagnosticAnalysis()
+    {
+        var selectedChips    = commonSymptoms.Where(s => s.IsSelected).Select(s => s.Name).ToList();
+        var trimmedFreeText  = customDescription.Trim();
+
+        if (!selectedChips.Any() && string.IsNullOrWhiteSpace(trimmedFreeText))
+        {
+            recommendedSpecialty = "General Physician";
+            urgencyRating        = "Low Urgency";
+            aiAdviceSummary      = "Please type out how you are feeling or select at least one symptom chip before hitting analyze.";
+            await LoadMatchingDoctors();
+            return;
         }
+
+        if (!selectedChips.Any() && !IsLikelyMedicalInput(trimmedFreeText))
+        {
+            recommendedSpecialty = "General Physician";
+            urgencyRating        = "Low Urgency";
+            aiAdviceSummary      = "Your input doesn't look like a symptom description. Please describe how you are feeling in a bit more detail.";
+            await LoadMatchingDoctors();
+            return;
+        }
+
+        isAnalyzing = true;
+        StateHasChanged(); 
+
+        var combinedSymptoms = BuildCombinedInput(selectedChips, trimmedFreeText);
+
+        try
+        {
+            string apiKey = Configuration["GeminiApiKey"] ?? string.Empty;
+
+            if (!string.IsNullOrEmpty(apiKey))
+                await RunGeminiAnalysis(combinedSymptoms, apiKey);
+            else
+                RunLocalFallbackAnalysis(combinedSymptoms);
+        }
+        catch
+        {
+            RunLocalFallbackAnalysis(combinedSymptoms);
+        }
+
+        await LoadMatchingDoctors();
+        isAnalyzing = false;
+    }
+
+    private async Task RunGeminiAnalysis(string combinedSymptoms, string apiKey)
+    {
+        string apiUrl = $"https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key={apiKey}";
+
+        string systemPrompt =
+            "You are a clinical triage assistant for a clinic portal. " +
+            "Analyze the following patient symptoms and output EXACTLY three components separated by the pipe character '|'. " +
+            "Component 1 — Specialty: choose EXACTLY ONE from this list: " +
+            "Cardiology, Dermatology, Pediatrics, Dentistry, Orthopedics, Gastroenterology, General Physician. " +
+            "If the input is gibberish, random characters, a single unrelated word, or clearly not describing any medical symptom, " +
+            "use 'General Physician' as the specialty, 'Low Urgency' as urgency, and advise the patient to describe their symptoms properly. " +
+            "Component 2 — Urgency: choose EXACTLY ONE from: Low Urgency, Moderate Urgency, High Urgency. " +
+            "Component 3 — Advice: a concise 2-sentence patient guidance summary. " +
+            "Do NOT include markdown, asterisks, line breaks, or any text outside the three components. " +
+            "Example format: Cardiology|High Urgency|See a cardiologist promptly. Avoid strenuous activity. " +
+            "Symptoms: " + combinedSymptoms;
+
+        var payload = new GeminiRequest();
+        payload.contents.Add(new Content
+        {
+            parts = new List<Part> { new Part { text = systemPrompt } }
+        });
+
+        var response = await _httpClient.PostAsJsonAsync(apiUrl, payload);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            RunLocalFallbackAnalysis(combinedSymptoms);
+            return;
+        }
+
+        var jsonResult    = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        string rawResponse = jsonResult
+            .GetProperty("candidates")[0]
+            .GetProperty("content")
+            .GetProperty("parts")[0]
+            .GetProperty("text")
+            .GetString() ?? string.Empty;
+
+        ParseAndApplyGeminiResponse(rawResponse, combinedSymptoms);
+    }
+
+    private void ParseAndApplyGeminiResponse(string raw, string fallbackInput)
+    {
+        var segments = raw.Trim().Split('|');
+
+        if (segments.Length < 3)
+        {
+            RunLocalFallbackAnalysis(fallbackInput);
+            return;
+        }
+
+        string specialty = segments[0].Trim();
+        string urgency   = segments[1].Trim();
+        string advice    = segments[2].Trim();
+
+        if (!ValidSpecialties.Contains(specialty))
+        {
+            RunLocalFallbackAnalysis(fallbackInput);
+            return;
+        }
+
+        if (urgency != "Low Urgency" && urgency != "Moderate Urgency" && urgency != "High Urgency")
+            urgency = "Moderate Urgency";
+
+        recommendedSpecialty = specialty;
+        urgencyRating        = urgency;
+        aiAdviceSummary      = string.IsNullOrWhiteSpace(advice)
+            ? "Please consult a doctor for a full assessment."
+            : advice;
+    }
+
+    private void RunLocalFallbackAnalysis(string text)
+    {
+        string lower = text.ToLower();
+
+        var scores = new Dictionary<string, int>
+        {
+            ["Dentistry"]        = ScoreKeywords(lower, new[] { "tooth", "teeth", "molar", "gum", "gums", "dentist", "dental", "cavity", "toothache" }),
+            ["Cardiology"]       = ScoreKeywords(lower, new[] { "chest pain", "heart", "palpitation", "shortness of breath", "breathless", "chest tightness", "angina" }),
+            ["Dermatology"]      = ScoreKeywords(lower, new[] { "skin", "rash", "acne", "itch", "itching", "hives", "eczema", "psoriasis", "breakout", "blisters" }),
+            ["Pediatrics"]       = ScoreKeywords(lower, new[] { "child", "baby", "kid", "infant", "toddler", "newborn", "children" }),
+            ["Gastroenterology"] = ScoreKeywords(lower, new[] { "stomach", "vomit", "belly", "abdomen", "diarrhea", "constipation", "bloating", "nausea", "indigestion", "bowel" }),
+            ["Orthopedics"]      = ScoreKeywords(lower, new[] { "bone", "joint", "fracture", "sprain", "knee", "shoulder", "spine", "back pain", "wrist", "ankle", "hip" }),
+            ["General Physician"] = 1  
+        };
+
+        var best = scores.OrderByDescending(kv => kv.Value).First();
+
+        recommendedSpecialty = best.Key;
+
+        urgencyRating = recommendedSpecialty == "Cardiology" && ContainsWithoutNegation(lower, "chest pain", "heart attack", "breathless")
+            ? "High Urgency"
+            : "Moderate Urgency";
+
+        aiAdviceSummary = recommendedSpecialty switch
+        {
+            "Dentistry"        => "Dental symptoms detected. Avoid very hot or cold items and schedule an appointment with our dentistry team.",
+            "Cardiology"       => "Cardiovascular symptoms identified. Please arrange a clinical assessment with a cardiologist as a priority.",
+            "Dermatology"      => "Skin-related symptoms detected. Keep the affected area clean and consult a dermatologist for a proper evaluation.",
+            "Pediatrics"       => "Paediatric health indicators noted. Schedule a session with one of our paediatric care specialists.",
+            "Gastroenterology" => "Digestive symptoms noted. Stay hydrated and review available gastroenterology clinician profiles.",
+            "Orthopedics"      => "Musculoskeletal symptoms detected. Limit movement of the affected area and consult an orthopaedic specialist.",
+            _                  => "Symptoms suggest a non-emergency presentation. Rest, maintain hydration, and book with a general practitioner."
+        };
+    }
+
+    private static string BuildCombinedInput(List<string> chips, string freeText)
+    {
+        var parts = new List<string>();
+        if (chips.Any())
+            parts.Add("Selected symptoms: " + string.Join(", ", chips));
+        if (!string.IsNullOrWhiteSpace(freeText))
+            parts.Add("Patient description: " + freeText);
+        return string.Join(". ", parts);
+    }
+
+    private static int ScoreKeywords(string lower, string[] keywords)
+    {
+        int score = 0;
+        foreach (var keyword in keywords)
+        {
+            int idx = lower.IndexOf(keyword, StringComparison.Ordinal);
+            if (idx < 0) continue;
+
+            int windowStart  = Math.Max(0, idx - 30);
+            string preceding = lower.Substring(windowStart, idx - windowStart);
+
+            bool negated = NegationWords.Any(n => preceding.Contains(n));
+            if (!negated) score++;
+        }
+        return score;
+    }
+
+    private static bool ContainsWithoutNegation(string lower, params string[] keywords)
+    {
+        return keywords.Any(k => ScoreKeywords(lower, new[] { k }) > 0);
+    }
+
+    private static bool IsLikelyMedicalInput(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        if (text.Length < 4) return false;
+
+        var words = text.Split(new[] { ' ', ',', '.', '!', '?' }, StringSplitOptions.RemoveEmptyEntries);
+        return words.Any(w => w.Length >= 3 && w.All(c => char.IsLetter(c)));
+    }
+
+    private async Task LoadMatchingDoctors()
+    {
+        matchedDoctorsList = await DbContext.Doctors
+            .Include(d => d.User)
+            .Where(d => d.Specialty == recommendedSpecialty && d.IsAvailable)
+            .Take(2)
+            .ToListAsync();
     }
 }

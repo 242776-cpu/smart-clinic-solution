@@ -1,0 +1,332 @@
+﻿@page "/doctor/dashboard"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Doctor")]
+
+@using Microsoft.AspNetCore.Authorization
+@using SmartClinic.Models
+@using SmartClinic.Data
+@using Microsoft.EntityFrameworkCore
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Identity
+
+@inject ApplicationDbContext DbContext
+@inject NavigationManager NavManager
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserManager<AppUser> UserManager
+
+<style>
+
+    .sidebar .nav-link {
+        color: white !important;
+        font-weight: 500;
+        border-radius: 8px;
+        transition: 0.3s;
+    }
+
+        .sidebar .nav-link:hover {
+            background-color: rgba(255,255,255,0.1);
+            color: white !important;
+        }
+
+        .sidebar .nav-link.active-link {
+            background-color: rgba(255,255,255,0.15);
+            color: white !important;
+            font-weight: 600;
+        }
+
+</style>
+
+<div class="main-wrapper d-flex">
+
+    <!-- Sidebar -->
+    <div class="sidebar p-3"
+         style="width: 260px;
+                background-color: #2c5985;
+                min-height: 100vh;">
+
+        <div class="mb-4 text-center text-white">
+
+            <h4 class="fw-bold">
+                MediBook
+            </h4>
+
+            <small>
+                Doctor Portal
+            </small>
+
+        </div>
+
+        <nav class="nav flex-column">
+
+            <a class="nav-link py-3 active-link"
+               href="/doctor/dashboard">
+
+                <i class="bi bi-grid me-2"></i>
+                Dashboard
+
+            </a>
+
+            <a class="nav-link py-3"
+               href="/doctor/schedule">
+
+                <i class="bi bi-calendar me-2"></i>
+                My Schedule
+
+            </a>
+
+            <a class="nav-link py-3"
+               href="/doctor/patients">
+
+                <i class="bi bi-people me-2"></i>
+                My Patients
+
+            </a>
+
+        </nav>
+
+    </div>
+
+    <!-- Main Content -->
+    <div class="content flex-grow-1 p-4"
+         style="background-color: #F5F8FF;">
+
+        <div class="d-flex justify-content-between mb-4">
+
+            <div>
+
+                <h3 class="fw-bold">
+                    Good morning, @doctorName
+                </h3>
+
+                <p class="text-muted">
+
+                    @DateTime.Now.ToString("dddd, dd MMMM yyyy")
+                    -
+                    @appointmentsList.Count patients today
+
+                </p>
+
+            </div>
+
+            <span class="badge bg-success p-2 px-3 align-self-start">
+                ● Available
+            </span>
+
+        </div>
+
+        <!-- Stats Cards -->
+        <div class="row g-3 mb-4">
+
+            <div class="col-md-3">
+
+                <div class="card p-3 border-0 shadow-sm">
+
+                    <p class="text-muted small mb-1">
+                        Total appointments
+                    </p>
+
+                    <h3 class="fw-bold">
+                        @appointmentsList.Count
+                    </h3>
+
+                </div>
+
+            </div>
+
+            <div class="col-md-3">
+
+                <div class="card p-3 border-0 shadow-sm">
+
+                    <p class="text-muted small mb-1">
+                        Completed
+                    </p>
+
+                    <h3 class="fw-bold">
+                        @appointmentsList.Count(a => a.Status == "Completed")
+                    </h3>
+
+                </div>
+
+            </div>
+
+            <div class="col-md-3">
+
+                <div class="card p-3 border-0 shadow-sm">
+
+                    <p class="text-muted small mb-1">
+                        Pending
+                    </p>
+
+                    <h3 class="fw-bold">
+                        @appointmentsList.Count(a => a.Status == "Booked")
+                    </h3>
+
+                </div>
+
+            </div>
+
+            <div class="col-md-3">
+
+                <div class="card p-3 border-0 shadow-sm">
+
+                    <p class="text-muted small mb-1">
+                        Rating
+                    </p>
+
+                    <h3 class="fw-bold">
+                        4.9
+                    </h3>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Patient Queue -->
+        <div class="card border-0 shadow-sm">
+
+            <div class="card-header bg-white border-0 py-3">
+
+                <h5 class="fw-bold mb-0">
+                    Today's patient queue
+                </h5>
+
+            </div>
+
+            <div class="table-responsive">
+
+                <table class="table table-hover align-middle">
+
+                    <thead class="table-light">
+
+                        <tr>
+                            <th>Time</th>
+                            <th>Patient</th>
+                            <th>Urgency</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        @foreach (var appt in appointmentsList.OrderBy(a => a.AppointmentDateTime))
+                        {
+                            <tr>
+
+                                <td>
+                                    @appt.AppointmentDateTime.ToString("hh:mm tt")
+                                </td>
+
+                                <td>
+
+                                    <strong>
+                                        @appt.Patient?.Name
+                                    </strong>
+
+                                    <br />
+
+                                    <small class="text-muted">
+                                        @appt.PatientNotes
+                                    </small>
+
+                                </td>
+
+                                <td>
+
+                                    <span class="badge @(appt.Urgency == "Urgent" ? "bg-danger" : "bg-warning")">
+
+                                        @appt.Urgency
+
+                                    </span>
+
+                                </td>
+
+                                <td>
+
+                                    <span class="badge bg-light text-dark border">
+
+                                        @appt.Status
+
+                                    </span>
+
+                                </td>
+
+                                <td>
+
+                                    @if (appt.Status == "Booked")
+                                    {
+                                        <button class="btn btn-primary btn-sm"
+                                                @onclick="() => StartConsultation(appt.AppointmentID)">
+
+                                            Start
+
+                                        </button>
+                                    }
+
+                                    <a href="/doctor/patient-history/@appt.PatientID"
+                                       class="btn btn-outline-info btn-sm ms-2">
+
+                                        History
+
+                                    </a>
+
+                                </td>
+
+                            </tr>
+                        }
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+@code {
+
+    private List<Appointment> appointmentsList = new();
+
+    private string doctorName = "Loading...";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState =
+            await AuthStateProvider.GetAuthenticationStateAsync();
+
+        var user =
+            await UserManager.GetUserAsync(authState.User);
+
+        if (user != null)
+        {
+            // First Login Security Check
+            if (user.IsFirstLogin)
+            {
+                NavManager.NavigateTo("/change-password");
+
+                return;
+            }
+
+            doctorName = user.Name;
+
+            appointmentsList = await DbContext.Appointments
+                .Include(a => a.Patient)
+                .Where(a => a.Doctor != null &&
+                            a.Doctor.UserID == user.Id)
+                .ToListAsync();
+        }
+    }
+
+    private void StartConsultation(int id)
+    {
+        NavManager.NavigateTo($"/doctor/consultation/{id}");
+    }
+
+}

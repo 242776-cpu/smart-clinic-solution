@@ -1,0 +1,234 @@
+﻿@page "/admin/specialties"
+@layout SmartClinic.Components.Layout.MainLayout
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using Microsoft.AspNetCore.Authorization
+@using SmartClinic.Models
+@using SmartClinic.Data
+@using Microsoft.EntityFrameworkCore
+
+@inject ApplicationDbContext DbContext
+
+<style>
+
+    .sidebar .nav-link {
+        color: white !important;
+        font-weight: 500;
+        border-radius: 8px;
+        padding: 12px 14px;
+        transition: 0.3s;
+    }
+
+        .sidebar .nav-link:hover {
+            background-color: rgba(255,255,255,0.1);
+            color: white !important;
+        }
+
+        .sidebar .nav-link.active-link {
+            background-color: rgba(255,255,255,0.15);
+            color: white !important;
+            font-weight: 600;
+        }
+
+</style>
+
+<div class="main-wrapper d-flex">
+
+    <!-- Sidebar -->
+    <div class="sidebar p-3"
+         style="width: 260px;
+                background-color: #0D2137;
+                min-height: 100vh;
+                color: white;">
+
+        <h4 class="fw-bold text-center">
+            MediBook
+        </h4>
+
+        <nav class="nav flex-column mt-4">
+
+            <a class="nav-link"
+               href="/admin/dashboard">
+
+                <i class="bi bi-speedometer2 me-2"></i>
+                Dashboard
+
+            </a>
+
+            <a class="nav-link"
+               href="/admin/doctors">
+
+                <i class="bi bi-stethoscope me-2"></i>
+                Manage Doctors
+
+            </a>
+
+            <a class="nav-link"
+               href="/admin/patients">
+
+                <i class="bi bi-people me-2"></i>
+                Manage Patients
+
+            </a>
+
+            <a class="nav-link active-link"
+               href="/admin/specialties">
+
+                <i class="bi bi-tag me-2"></i>
+                Manage Specialties
+
+            </a>
+
+        </nav>
+
+    </div>
+
+    <!-- Main Content -->
+    <div class="content flex-grow-1 p-4"
+         style="background-color: #F8F9FA;">
+
+        <h3 class="fw-bold mb-4">
+            Manage Specialties
+        </h3>
+
+        <!-- Add Specialty -->
+        <div class="card p-4 mb-4 border-0 shadow-sm rounded-4">
+
+            <h5 class="fw-bold mb-3">
+                Add New Specialty
+            </h5>
+
+            <div class="row g-3">
+
+                <div class="col-md-4">
+
+                    <input class="form-control"
+                           placeholder="Specialty Name (e.g. Cardiology)"
+                           @bind="newSpecialty.Name" />
+
+                </div>
+
+                <div class="col-md-2">
+
+                    <input class="form-control"
+                           placeholder="Icon (e.g. 🫀)"
+                           @bind="newSpecialty.Icon" />
+
+                </div>
+
+                <div class="col-md-2">
+
+                    <button class="btn btn-primary w-100"
+                            @onclick="AddSpecialty">
+
+                        Add
+
+                    </button>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Specialty Table -->
+        <div class="card p-4 border-0 shadow-sm rounded-4">
+
+            <table class="table table-hover align-middle">
+
+                <thead class="table-light">
+
+                    <tr>
+                        <th>Icon</th>
+                        <th>Name</th>
+                        <th>Action</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @foreach (var spec in specialties)
+                    {
+                        <tr>
+
+                            <td>
+                                <span class="fs-4">
+                                    @spec.Icon
+                                </span>
+                            </td>
+
+                            <td>
+                                @spec.Name
+                            </td>
+
+                            <td>
+
+                                <button class="btn btn-outline-danger btn-sm"
+                                        @onclick="() => DeleteSpecialty(spec.SpecialtyID)">
+
+                                    Delete
+
+                                </button>
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</div>
+
+@code {
+
+    private List<Specialty> specialties = new();
+
+    private Specialty newSpecialty = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSpecialties();
+    }
+
+    private async Task LoadSpecialties()
+    {
+        specialties = await DbContext.Specialties.ToListAsync();
+    }
+
+    private async Task AddSpecialty()
+    {
+        if (!string.IsNullOrWhiteSpace(newSpecialty.Name))
+        {
+            DbContext.Specialties.Add(newSpecialty);
+
+            await DbContext.SaveChangesAsync();
+
+            newSpecialty = new();
+
+            await LoadSpecialties();
+        }
+    }
+
+    private async Task DeleteSpecialty(int id)
+    {
+        var spec = await DbContext.Specialties.FindAsync(id);
+
+        if (spec != null)
+        {
+            DbContext.Specialties.Remove(spec);
+
+            await DbContext.SaveChangesAsync();
+
+            await LoadSpecialties();
+        }
+    }
+
+}

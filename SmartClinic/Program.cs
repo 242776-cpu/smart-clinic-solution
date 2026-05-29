@@ -48,24 +48,15 @@ builder.Services.AddIdentityCore<AppUser>(options =>
     .AddSignInManager()
     .AddDefaultTokenProviders();
 
-// 2. Register Scoped Services Interfaces/Implementations (Phase 4 operational logic)
+// Register Scoped Services Interfaces/Implementations (Phase 4 operational logic)
 builder.Services.AddScoped<IDoctorService, DoctorService>();
 builder.Services.AddScoped<IAppointmentService, AppointmentService>();
-
 
 // Updated to use AppUser
 builder.Services.AddSingleton<IEmailSender<AppUser>, IdentityNoOpEmailSender>();
 
-// 1. Register HttpClient as a singleton so we can call the Gemini AI API safely
+// Register HttpClient as a singleton so we can call the Gemini AI API safely
 builder.Services.AddHttpClient();
-
-// 2. Register Scoped Services Interfaces/Implementations (Phase 4 operational logic)
-builder.Services.AddScoped<IDoctorService, DoctorService>();
-/*
-builder.Services.AddScoped<IAppointmentService, AppointmentService>();
-builder.Services.AddScoped<IPrescriptionService, PrescriptionService>();
-builder.Services.AddScoped<IGeminiService, GeminiService>();
-*/
 
 var app = builder.Build();
 
@@ -86,6 +77,28 @@ using (var scope = app.Services.CreateScope())
         if (!await roleManager.RoleExistsAsync(roleName))
         {
             await roleManager.CreateAsync(new IdentityRole(roleName));
+        }
+    }
+
+    // UPDATED: 1b. Force Super Admin Account Injection
+    string adminEmail = "admin@clinic.com";
+    var existingAdmin = await userManager.FindByEmailAsync(adminEmail);
+    if (existingAdmin == null)
+    {
+        var superAdminUser = new AppUser
+        {
+            UserName = adminEmail,
+            Email = adminEmail,
+            Name = "System Administrator",
+            Role = "Admin",
+            CreatedAt = DateTime.Now,
+            EmailConfirmed = true
+        };
+
+        var adminCreateResult = await userManager.CreateAsync(superAdminUser, "Admin@123");
+        if (adminCreateResult.Succeeded)
+        {
+            await userManager.AddToRoleAsync(superAdminUser, "Admin");
         }
     }
 
@@ -205,7 +218,7 @@ app.MapGet("/api/auth/register-login", async (
     }
 
     // Redirect hard-coded browser target to dashboard view
-    return Results.Redirect("/dashboard");
+    return Results.Redirect("/redirecting");
 });
 
 // ============================================================================
@@ -232,7 +245,7 @@ app.MapGet("/api/auth/login", async (
             {
                 "Admin" => Results.Redirect("/admin/dashboard"),
                 "Doctor" => Results.Redirect("/doctor/dashboard"),
-                _ => Results.Redirect("/dashboard")
+                _ => Results.Redirect("/redirecting")
             };
         }
     }

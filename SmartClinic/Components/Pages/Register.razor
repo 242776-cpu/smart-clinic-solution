@@ -10,11 +10,11 @@
 <PageTitle>Register - MediBook</PageTitle>
 
 <div class="container d-flex justify-content-center align-items-center min-vh-100">
-    <div class="card shadow-lg border-0 p-4" style="max-width: 460px; width: 100%; border-radius: 16px;">
+    <div class="card shadow-lg border-0 p-4" style="max-width: 480px; width: 100%; border-radius: 16px;">
         
         <div class="text-center mb-3">
             <div class="d-inline-flex align-items-center justify-content-center bg-primary text-white rounded-circle mb-2" style="width: 55px; height: 55px; background-color: #1F4E79 !important;">
-                <span class="fs-3">📝</span>
+                <span class="fs-2">📝</span>
             </div>
             <h3 class="fw-bold mt-1" style="color: #1F4E79;">Create Account</h3>
             <p class="text-muted small">Join MediBook Clinic Platform as a Patient</p>
@@ -38,26 +38,65 @@
 
             <div class="mb-3">
                 <label class="form-label small text-secondary fw-bold">Full Name</label>
-                <InputText @bind-Value="registerModel.FullName" class="form-control py-2" placeholder="Enter your full name" />
+                <InputText @bind-Value="registerModel.FullName" class="form-control py-2 shadow-none" placeholder="Enter your full name" />
                 <ValidationMessage For="() => registerModel.FullName" class="text-danger small" />
             </div>
 
             <div class="mb-3">
                 <label class="form-label small text-secondary fw-bold">Email Address</label>
-                <InputText @bind-Value="registerModel.Email" class="form-control py-2" placeholder="name@example.com" type="email" />
+                <InputText @bind-Value="registerModel.Email" class="form-control py-2 shadow-none" placeholder="name@example.com" type="email" />
                 <ValidationMessage For="() => registerModel.Email" class="text-danger small" />
             </div>
 
             <div class="row">
                 <div class="col-md-6 mb-3">
                     <label class="form-label small text-secondary fw-bold">Password</label>
-                    <InputText @bind-Value="registerModel.Password" class="form-control py-2" placeholder="••••••" type="password" />
-                    <ValidationMessage For="() => registerModel.Password" class="text-danger small" />
+                    <div class="input-group">
+                        <InputText @bind-Value="registerModel.Password" class="form-control py-2 shadow-none" placeholder="••••••" type="@passwordFieldType" style="border-top-left-radius: 8px; border-bottom-left-radius: 8px; border-right: none;" />
+                        <button type="button" class="btn btn-outline-secondary border-start-0 py-2 px-2 bg-white text-muted" style="border-top-right-radius: 8px; border-bottom-right-radius: 8px; border-left: none; border-color: #dee2e6; color: #6c757d;" @onclick="TogglePasswordVisibility">
+                            @if (showPassword)
+                            {
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" class="bi bi-eye-slash-fill" viewBox="0 0 16 16">
+                                    <path d="m10.79 12.912-1.614-1.615a3.5 3.5 0 0 1-4.474-4.474L1.834 4.197m.746-.746 12 12-.708.708-12-12z"/>
+                                    <path d="M5.528 8.867 6.77 10.112A2.5 2.5 0 0 0 10 7.887l-1.242-1.242a2.5 2.5 0 0 0-3.23 2.223z"/>
+                                    <path d="M16 8s-3-5.5-8-5.5a7 7 0 0 0-2.793.562l.854.853A6 6 0 0 1 8 4.5c4.01 0 7.19 3.847 8 3.5-.27.564-.81 1.341-1.488 2.062l.853.854A8 8 0 0 0 16 8zM1.143 6.268a12 12 0 0 0-.143.232c-.383.564-.81 1.341-1.488 2.062L0 8s3 5.5 8 5.5a7 7 0 0 0 2.793-.562l-.853-.854A6 6 0 0 1 8 11.5c-4.01 0-7.19-3.847-8-3.5.27-.564.81-1.341 1.488-2.062z"/>
+                                </svg>
+                            }
+                            else
+                            {
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" class="bi bi-eye-fill" viewBox="0 0 16 16">
+                                    <path d="M10.5 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/>
+                                    <path d="M0 8s3-5.5 8-5.5S16 8 16 8s-3 5.5-8 5.5S0 8 0 8zm8 3.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/>
+                                </svg>
+                            }
+                        </button>
+                    </div>
+                    <ValidationMessage For="() => registerModel.Password" class="text-danger small mt-1" />
                 </div>
+
                 <div class="col-md-6 mb-3">
                     <label class="form-label small text-secondary fw-bold">Confirm Password</label>
-                    <InputText @bind-Value="registerModel.ConfirmPassword" class="form-control py-2" placeholder="••••••" type="password" />
-                    <ValidationMessage For="() => registerModel.ConfirmPassword" class="text-danger small" />
+                    <div class="input-group">
+                        <InputText @bind-Value="registerModel.ConfirmPassword" class="form-control py-2 shadow-none" placeholder="••••••" type="@confirmPasswordFieldType" style="border-top-left-radius: 8px; border-bottom-left-radius: 8px; border-right: none;" />
+                        <button type="button" class="btn btn-outline-secondary border-start-0 py-2 px-2 bg-white text-muted" style="border-top-right-radius: 8px; border-bottom-right-radius: 8px; border-left: none; border-color: #dee2e6; color: #6c757d;" @onclick="ToggleConfirmPasswordVisibility">
+                            @if (showConfirmPassword)
+                            {
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" class="bi bi-eye-slash-fill" viewBox="0 0 16 16">
+                                    <path d="m10.79 12.912-1.614-1.615a3.5 3.5 0 0 1-4.474-4.474L1.834 4.197m.746-.746 12 12-.708.708-12-12z"/>
+                                    <path d="M5.528 8.867 6.77 10.112A2.5 2.5 0 0 0 10 7.887l-1.242-1.242a2.5 2.5 0 0 0-3.23 2.223z"/>
+                                    <path d="M16 8s-3-5.5-8-5.5a7 7 0 0 0-2.793.562l.854.853A6 6 0 0 1 8 4.5c4.01 0 7.19 3.847 8 3.5-.27.564-.81 1.341-1.488 2.062l.853.854A8 8 0 0 0 16 8zM1.143 6.268a12 12 0 0 0-.143.232c-.383.564-.81 1.341-1.488 2.062L0 8s3 5.5 8 5.5a7 7 0 0 0 2.793-.562l-.853-.854A6 6 0 0 1 8 11.5c-4.01 0-7.19-3.847-8-3.5.27-.564.81-1.341 1.488-2.062z"/>
+                                </svg>
+                            }
+                            else
+                            {
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" class="bi bi-eye-fill" viewBox="0 0 16 16">
+                                    <path d="M10.5 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/>
+                                    <path d="M0 8s3-5.5 8-5.5S16 8 16 8s-3 5.5-8 5.5S0 8 0 8zm8 3.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/>
+                                </svg>
+                            }
+                        </button>
+                    </div>
+                    <ValidationMessage For="() => registerModel.ConfirmPassword" class="text-danger small mt-1" />
                 </div>
             </div>
 
@@ -103,6 +142,14 @@
         border-color: #2E75B6;
         box-shadow: 0 0 0 0.25rem rgba(46, 117, 182, 0.15);
     }
+    /* Sync focus border styling for grouped input text controls */
+    .input-group:focus-within .form-control {
+        border-color: #2E75B6 !important;
+        box-shadow: none !important;
+    }
+    .input-group:focus-within .btn {
+        border-color: #2E75B6 !important;
+    }
 </style>
 
 @code {
@@ -111,6 +158,16 @@
     
     private List<string>? errorMessages;
     private bool isProcessing = false;
+
+    // Visibility States
+    private bool showPassword = false;
+    private bool showConfirmPassword = false;
+
+    private string passwordFieldType => showPassword ? "text" : "password";
+    private string confirmPasswordFieldType => showConfirmPassword ? "text" : "password";
+
+    private void TogglePasswordVisibility() => showPassword = !showPassword;
+    private void ToggleConfirmPasswordVisibility() => showConfirmPassword = !showConfirmPassword;
 
     private async Task HandleRegistration()
     {
@@ -141,10 +198,6 @@
             if (result.Succeeded)
             {
                 await UserManager.AddToRoleAsync(newUser, "Patient");
-                
-                // CRITICAL BULLETPROOF FIX: 
-                // Navigate to the pure HTTP bridge endpoint to sign the user in safely and drop cookies.
-                // This completely bypasses the interactive circuit thread conflict.
                 NavManager.NavigateTo($"/api/auth/register-login?userId={newUser.Id}", forceLoad: true);
             }
             else

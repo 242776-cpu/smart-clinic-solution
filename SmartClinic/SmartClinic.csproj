@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
@@ -22,10 +22,6 @@
 
   <ItemGroup>
     <Folder Include="Components\Shared\" />
-    <Folder Include="Components\Pages\Doctor\" />
-    <Folder Include="Components\Pages\Admin\" />
-    <Folder Include="Components\Pages\Patient\" />
-    <Folder Include="Components\Pages\Public\" />
     <Folder Include="wwwroot\js\" />
     <Folder Include="wwwroot\css\" />
   </ItemGroup>

@@ -42,6 +42,9 @@ namespace SmartClinic.Models
 
         public bool IsAvailable { get; set; } = true;
 
+        // Inside your Doctor model class
+        public bool IsDeleted { get; set; } = false;
+
         // Navigation properties
         public virtual ICollection<Appointment> Appointments { get; set; } = new List<Appointment>();
         public virtual ICollection<Review> Reviews { get; set; } = new List<Review>();

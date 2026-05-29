@@ -1,0 +1,185 @@
+﻿@page "/admin/patients"
+@layout SmartClinic.Components.Layout.MainLayout
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using SmartClinic.Models
+@using SmartClinic.Data
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Authorization
+
+@inject ApplicationDbContext DbContext
+
+<style>
+
+    .sidebar .nav-link {
+        color: white !important;
+        font-weight: 500;
+        border-radius: 8px;
+        padding: 12px 14px;
+        transition: 0.3s;
+    }
+
+        .sidebar .nav-link:hover {
+            background-color: rgba(255,255,255,0.1);
+            color: white !important;
+        }
+
+        .sidebar .nav-link.active-link {
+            background-color: rgba(255,255,255,0.15);
+            color: white !important;
+            font-weight: 600;
+        }
+
+</style>
+
+<div class="main-wrapper d-flex">
+
+    <!-- Sidebar -->
+    <div class="sidebar p-3"
+         style="width: 260px;
+                background-color: #0D2137;
+                min-height: 100vh;
+                color: white;">
+
+        <h4 class="fw-bold text-center">
+            MediBook
+        </h4>
+
+        <nav class="nav flex-column mt-4">
+
+            <a class="nav-link"
+               href="/admin/dashboard">
+
+                <i class="bi bi-speedometer2 me-2"></i>
+                Dashboard
+
+            </a>
+
+            <a class="nav-link"
+               href="/admin/doctors">
+
+                <i class="bi bi-stethoscope me-2"></i>
+                Manage Doctors
+
+            </a>
+
+            <a class="nav-link active-link"
+               href="/admin/patients">
+
+                <i class="bi bi-people me-2"></i>
+                Manage Patients
+
+            </a>
+
+            <a class="nav-link"
+               href="/admin/specialties">
+
+                <i class="bi bi-tag me-2"></i>
+                Manage Specialties
+
+            </a>
+
+        </nav>
+
+    </div>
+
+    <!-- Main Content -->
+    <div class="content flex-grow-1 p-4"
+         style="background-color: #F8F9FA;">
+
+        <h3 class="fw-bold mb-4">
+            Patient Directory
+        </h3>
+
+        <div class="card p-4 border-0 shadow-sm rounded-4">
+
+            <table class="table table-hover align-middle">
+
+                <thead class="table-light">
+
+                    <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Joined</th>
+                        <th>Action</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @foreach (var patient in patients)
+                    {
+                        <tr>
+
+                            <td>
+                                @patient.Name
+                            </td>
+
+                            <td>
+                                @patient.Email
+                            </td>
+
+                            <td>
+                                @patient.CreatedAt.ToShortDateString()
+                            </td>
+
+                            <td>
+
+                                <a href="/admin/patient-history/@patient.Id"
+                                   class="btn btn-sm btn-outline-info me-2">
+
+                                    View History
+
+                                </a>
+
+                                <button class="btn btn-sm btn-outline-danger"
+                                        @onclick="() => DeletePatient(patient)">
+
+                                    Delete
+
+                                </button>
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</div>
+
+@code {
+
+    private List<AppUser> patients = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPatients();
+    }
+
+    private async Task LoadPatients()
+    {
+        // Filter users specifically for the Patient role
+        patients = await DbContext.Users
+            .Where(u => u.Role == "Patient")
+            .ToListAsync();
+    }
+
+    private async Task DeletePatient(AppUser patient)
+    {
+        DbContext.Users.Remove(patient);
+
+        await DbContext.SaveChangesAsync();
+
+        await LoadPatients();
+    }
+
+}

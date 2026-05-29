@@ -1,0 +1,176 @@
+﻿@page "/doctor/schedule"
+@layout SmartClinic.Components.Layout.MainLayout
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Doctor")]
+
+@using SmartClinic.Models
+@using SmartClinic.Data
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Authorization
+@using System.Security.Claims
+@inject ApplicationDbContext DbContext
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavManager
+
+<PageTitle>My Schedule - MediBook</PageTitle>
+
+<div class="page-header text-white d-flex flex-column justify-content-center" style="background-color: #1F4E79; height: 100px; padding-left: 80px; padding-right: 80px;">
+    <div class="container px-md-4">
+        <h1 class="fw-bold mb-1" style="font-size: 28px;">📅 My Longitudinal Schedule</h1>
+        <p class="mb-0 opacity-80" style="font-size: 14px;">Review all active, upcoming, completed, and historic patient slots across your timeline.</p>
+    </div>
+</div>
+
+<div class="container px-md-5 my-5" style="margin-bottom: 60px;">
+    
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center mb-4 gap-3">
+        <div class="btn-group shadow-sm bg-white p-1 rounded-3" role="group" style="border: 1px solid #E5E7EB;">
+            <button type="button" class="btn filter-tab px-4 py-2 @(activeFilter == "All" ? "active" : "")" @onclick='() => ApplyFilter("All")'>All</button>
+            <button type="button" class="btn filter-tab px-4 py-2 @(activeFilter == "Pending" ? "active" : "")" @onclick='() => ApplyFilter("Pending")'>Awaiting Check</button>
+            <button type="button" class="btn filter-tab px-4 py-2 @(activeFilter == "Completed" ? "active" : "")" @onclick='() => ApplyFilter("Completed")'>Completed</button>
+        </div>
+        
+        <a href="/doctor/dashboard" class="btn btn-outline-primary fw-semibold px-4 py-2" style="border-radius: 8px; font-size: 14px; text-decoration: none; border-color: #2E75B6; color: #2E75B6;">
+            ← Command Dashboard
+        </a>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="text-muted mt-2 small">Compiling historical roster matrices...</p>
+        </div>
+    }
+    else if (!filteredAppointments.Any())
+    {
+        <div class="bg-white text-center py-5 rounded-3 shadow-sm border px-4" style="border-radius: 16px;">
+            <span class="fs-1 d-block mb-2">📅</span>
+            <h5 class="fw-bold text-dark mb-1">No Entries Mapped</h5>
+            <p class="text-muted small mb-0">No appointment records discovered under the "@activeFilter" schedule filtering profile criteria.</p>
+        </div>
+    }
+    else
+    {
+        <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4">
+            @foreach (var appt in filteredAppointments)
+            {
+                <div class="col">
+                    <div class="card h-100 border-0 shadow-sm p-4 bg-white position-relative overflow-hidden card-schedule" style="border-radius: 16px;">
+                        <div class="card-top-indicator @appt.Status.ToLower().Replace(" ", "-")"></div>
+                        
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div>
+                                <span class="text-muted d-block text-uppercase fw-bold" style="font-size: 10px; tracking: 0.5px;">Session Slot</span>
+                                <h5 class="fw-bold text-dark mb-0" style="font-size: 16px;">@appt.AppointmentDateTime.ToString("hh:mm tt")</h5>
+                                <span class="text-muted small" style="font-size: 12px;">@appt.AppointmentDateTime.ToString("dd MMMM, yyyy")</span>
+                            </div>
+                            <span class="badge state-urgency @appt.Urgency.ToLower()">@appt.Urgency</span>
+                        </div>
+
+                        <div class="p-3 rounded-3 bg-light border mb-3">
+                            <span class="text-secondary d-block text-uppercase fw-bold mb-1" style="font-size: 9px;">Patient Details</span>
+                            <h6 class="fw-bold text-dark mb-0" style="font-size: 13.5px;">👤 @(appt.Patient?.Name)</h6>
+                            <span class="text-muted d-block text-xs mt-1" style="font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                <strong>Notes:</strong> @appt.PatientNotes
+                            </span>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-auto">
+                            <div>
+                                <span class="status-dot @appt.Status.ToLower().Replace(" ", "-")"></span>
+                                <span class="fw-semibold text-dark small" style="font-size: 12px;">@appt.Status</span>
+                            </div>
+                            
+                            @if (appt.Status == "Booked" || appt.Status == "Confirmed" || appt.Status == "In Progress")
+                            {
+                                <a href="/doctor/consultation/@appt.AppointmentID" class="btn btn-primary btn-sm fw-bold px-3" style="background-color: #2E75B6; border-radius: 6px; font-size: 11.5px; text-decoration: none;">
+                                    Open Case
+                                </a>
+                            }
+                            else if (appt.Status == "Completed")
+                            {
+                                <span class="text-success small fw-bold d-flex align-items-center gap-1" style="font-size: 12px;">
+                                    ✔️ Logged
+                                </span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<style>
+    body { background-color: #F5F8FF !important; }
+    .filter-tab { background: transparent; border: none; color: #4B5563; font-size: 13px; font-weight: 500; border-radius: 6px !important; transition: all 0.1s ease; }
+    .filter-tab:hover { background-color: #F5F8FF; color: #1F4E79; }
+    .filter-tab.active { background-color: #EBF3FB !important; color: #2E75B6 !important; font-weight: 600; }
+    
+    .card-schedule { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+    .card-schedule:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(31,78,121,0.06) !important; }
+    
+    .card-top-indicator { position: absolute; top: 0; left: 0; right: 0; height: 4px; }
+    .card-top-indicator.booked, .card-top-indicator.confirmed { background-color: #0288D1; }
+    .card-top-indicator.in-progress { background-color: #FBC02D; }
+    .card-top-indicator.completed { background-color: #4CAF50; }
+    .card-top-indicator.cancelled { background-color: #D32F2F; }
+
+    .state-urgency { border-radius: 6px; font-size: 10px; font-weight: 600; padding: 3px 6px; }
+    .state-urgency.routine { background-color: #E8F5E9; color: #2E7D32; }
+    .state-urgency.moderate { background-color: #FFF3E0; color: #EF6C00; }
+    .state-urgency.urgent { background-color: #FFEBEE; color: #C62828; }
+
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+    .status-dot.booked, .status-dot.confirmed { background-color: #0288D1; }
+    .status-dot.in-progress { background-color: #FBC02D; }
+    .status-dot.completed { background-color: #4CAF50; }
+    .status-dot.cancelled { background-color: #D32F2F; }
+</style>
+
+@code {
+    private bool isLoading = true;
+    private string activeFilter = "All";
+    private List<Appointment> masterScheduleList = new();
+    private List<Appointment> filteredAppointments = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            string doctorUserId = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+
+            if (!string.IsNullOrEmpty(doctorUserId))
+            {
+                masterScheduleList = await DbContext.Appointments
+                    .Include(a => a.Patient)
+                    .Where(a => a.Doctor!.UserID == doctorUserId)
+                    .OrderBy(a => a.AppointmentDateTime)
+                    .ToListAsync();
+
+                ApplyFilter(activeFilter);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error mapping historic calendar metrics: {ex.Message}");
+        }
+
+        isLoading = false;
+    }
+
+    private void ApplyFilter(string filterType)
+    {
+        activeFilter = filterType;
+        
+        filteredAppointments = filterType switch
+        {
+            "Pending" => masterScheduleList.Where(a => a.Status == "Booked" || a.Status == "Confirmed" || a.Status == "In Progress").ToList(),
+            "Completed" => masterScheduleList.Where(a => a.Status == "Completed").ToList(),
+            _ => masterScheduleList.ToList()
+        };
+    }
+}

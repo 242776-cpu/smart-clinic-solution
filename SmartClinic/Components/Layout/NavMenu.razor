@@ -33,7 +33,7 @@
                         else if (context.User.IsInRole("Doctor"))
                         {
                             <li class="nav-item"><a class="nav-link fw-bold text-primary" href="doctor/dashboard">Doctor Dashboard</a></li>
-                            <li class="nav-item"><a class="nav-link" href="doctor/schedule">My Schedule</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/doctor/schedule">My Schedule</a></li>
                         }
                         else if (context.User.IsInRole("Admin"))
                         {
@@ -59,7 +59,7 @@
                             <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2" aria-labelledby="userMenuButton">
                                 @if (context.User.IsInRole("Patient"))
                                 {
-                                    <li><a class="dropdown-item small" href="my-appointments">My Appointments</a></li>
+                                    <li><a class="dropdown-item small" href="appointments">My Appointments</a></li>
                                     <li><a class="dropdown-item small" href="timeline">Health Timeline</a></li>
                                     <li><a class="dropdown-item small" href="prescriptions">My Prescriptions</a></li>
                                     <li><hr class="dropdown-divider"></li>

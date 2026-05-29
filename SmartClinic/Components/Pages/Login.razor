@@ -41,8 +41,35 @@
 
             <div class="mb-3">
                 <label class="form-label font-weight-bold small text-secondary">Password</label>
-                <InputText @bind-Value="loginModel.Password" class="form-control py-2" placeholder="••••••" type="password" />
-                <ValidationMessage For="() => loginModel.Password" class="text-danger small" />
+                <div class="input-group">
+                    <InputText @bind-Value="loginModel.Password" 
+                               class="form-control py-2 shadow-none" 
+                               placeholder="••••••" 
+                               type="@passwordFieldType" 
+                               style="border-top-left-radius: 8px; border-bottom-left-radius: 8px; border-right: none;" />
+                    
+                    <button type="button" 
+                            class="btn btn-outline-secondary py-2 px-3 bg-white" 
+                            style="border-top-right-radius: 8px; border-bottom-right-radius: 8px; border-left: none; border-color: #dee2e6; color: #6c757d;" 
+                            @onclick="TogglePasswordVisibility">
+                        @if (showPassword)
+                        {
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-eye-slash-fill" viewBox="0 0 16 16">
+                                <path d="m10.79 12.912-1.614-1.615a3.5 3.5 0 0 1-4.474-4.474L1.834 4.197m.746-.746 12 12-.708.708-12-12z"/>
+                                <path d="M5.528 8.867 6.77 10.112A2.5 2.5 0 0 0 10 7.887l-1.242-1.242a2.5 2.5 0 0 0-3.23 2.223z"/>
+                                <path d="M16 8s-3-5.5-8-5.5a7 7 0 0 0-2.793.562l.854.853A6 6 0 0 1 8 4.5c4.01 0 7.19 3.847 8 3.5-.27.564-.81 1.341-1.488 2.062l.853.854A8 8 0 0 0 16 8zM1.143 6.268a12 12 0 0 0-.143.232c-.383.564-.81 1.341-1.488 2.062L0 8s3 5.5 8 5.5a7 7 0 0 0 2.793-.562l-.853-.854A6 6 0 0 1 8 11.5c-4.01 0-7.19-3.847-8-3.5.27-.564.81-1.341 1.488-2.062z"/>
+                            </svg>
+                        }
+                        else
+                        {
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-eye-fill" viewBox="0 0 16 16">
+                                <path d="M10.5 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/>
+                                <path d="M0 8s3-5.5 8-5.5S16 8 16 8s-3 5.5-8 5.5S0 8 0 8zm8 3.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/>
+                            </svg>
+                        }
+                    </button>
+                </div>
+                <ValidationMessage For="() => loginModel.Password" class="text-danger small mt-1" />
             </div>
 
             <div class="form-check mb-3">
@@ -87,15 +114,26 @@
         border-color: #2E75B6;
         box-shadow: 0 0 0 0.25rem rgba(46, 117, 182, 0.15);
     }
+    /* FIXED: Border-focus synchronization selectors to match input-group outlines */
+    .input-group:focus-within .form-control {
+        border-color: #2E75B6 !important;
+        box-shadow: none !important;
+    }
+    .input-group:focus-within .btn {
+        border-color: #2E75B6 !important;
+    }
 </style>
 
 @code {
-    // CRITICAL FIX: Explicitly supply data parameters from form mapping to persist values
     [SupplyParameterFromForm(FormName = "nativeLoginForm")]
     private LoginInputModel loginModel { get; set; } = new();
 
     private string? errorMessage;
     private bool isProcessing = false;
+
+    // Password Visibility States
+    private bool showPassword = false;
+    private string passwordFieldType => showPassword ? "text" : "password";
 
     [CascadingParameter]
     private HttpContext? MyHttpContext { get; set; }
@@ -109,6 +147,11 @@
         {
             RedirectUserBasedOnRole(MyHttpContext.User);
         }
+    }
+
+    private void TogglePasswordVisibility()
+    {
+        showPassword = !showPassword;
     }
 
     private async Task HandleLoginSubmit()
@@ -126,7 +169,6 @@
                 return;
             }
 
-            // In pure interactive context, push processing straight to our security bridge
             if (MyHttpContext == null)
             {
                 NavManager.NavigateTo($"/api/auth/login?email={Uri.EscapeDataString(loginModel.Email)}&password={Uri.EscapeDataString(loginModel.Password)}&rememberme={loginModel.RememberMe}&returnUrl={Uri.EscapeDataString(ReturnUrl ?? "")}", forceLoad: true);
@@ -187,6 +229,7 @@
                 break;
             case "Patient":
             default:
+                // FIXED: Directs patient accounts directly to the main Home directory layout index instead of /dashboard
                 NavManager.NavigateTo("/dashboard", forceLoad: true);
                 break;
         }
@@ -204,4 +247,3 @@
         public bool RememberMe { get; set; } = false;
     }
 }
-

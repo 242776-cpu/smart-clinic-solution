@@ -1,0 +1,382 @@
+﻿@page "/admin/doctors"
+@layout SmartClinic.Components.Layout.MainLayout
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using SmartClinic.Models
+@using SmartClinic.Data
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+
+@inject ApplicationDbContext DbContext
+@inject UserManager<AppUser> UserManager
+@inject NavigationManager NavManager
+
+<style>
+
+    .sidebar .nav-link {
+        color: white !important;
+        font-weight: 500;
+        border-radius: 8px;
+        padding: 12px 14px;
+        transition: 0.3s;
+    }
+
+        .sidebar .nav-link:hover {
+            background-color: rgba(255,255,255,0.1);
+            color: white !important;
+        }
+
+        .sidebar .nav-link.active-link {
+            background-color: rgba(255,255,255,0.15);
+            color: white !important;
+            font-weight: 600;
+        }
+
+</style>
+
+<div class="main-wrapper d-flex">
+
+    <!-- Sidebar -->
+    <div class="sidebar p-3"
+         style="width: 260px;
+                background-color: #0D2137;
+                min-height: 100vh;
+                color: white;">
+
+        <h4 class="fw-bold text-center">
+            MediBook
+        </h4>
+
+        <nav class="nav flex-column mt-4">
+
+            <a class="nav-link"
+               href="/admin/dashboard">
+
+                <i class="bi bi-speedometer2 me-2"></i>
+                Dashboard
+
+            </a>
+
+            <a class="nav-link active-link"
+               href="/admin/doctors">
+
+                <i class="bi bi-stethoscope me-2"></i>
+                Manage Doctors
+
+            </a>
+
+            <a class="nav-link"
+               href="/admin/patients">
+
+                <i class="bi bi-people me-2"></i>
+                Manage Patients
+
+            </a>
+
+            <a class="nav-link"
+               href="/admin/specialties">
+
+                <i class="bi bi-tag me-2"></i>
+                Manage Specialties
+
+            </a>
+
+        </nav>
+
+    </div>
+
+    <!-- Main Content -->
+    <div class="content flex-grow-1 p-4"
+         style="background-color: #F8F9FA;">
+
+        <div class="d-flex justify-content-between align-items-center mb-4">
+
+            <h3 class="fw-bold">
+                Manage Doctors
+            </h3>
+
+            <a href="/admin/add-doctor"
+               class="btn btn-primary px-4 py-2">
+
+                Add New Doctor
+
+            </a>
+
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger alert-dismissible fade show"
+                 role="alert">
+
+                @errorMessage
+
+                <button type="button"
+                        class="btn-close"
+                        @onclick="() => errorMessage = null">
+                </button>
+
+            </div>
+        }
+
+        <div class="card p-4 border-0 shadow-sm rounded-4">
+
+            <table class="table table-hover align-middle">
+
+                <thead class="table-light">
+
+                    <tr>
+                        <th>Name</th>
+                        <th>Specialty</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @foreach (var doc in doctors)
+                    {
+                        <tr>
+
+                            <td>
+                                @(doc.User?.Name ?? "N/A")
+                            </td>
+
+                            <td>
+                                @doc.Specialty
+                            </td>
+
+                            <td>
+
+                                <span class="badge @(doc.IsAvailable ? "bg-success" : "bg-warning text-dark")">
+
+                                    @(doc.IsAvailable ? "Active" : "On Leave")
+
+                                </span>
+
+                            </td>
+
+                            <td>
+
+                                <button class="btn btn-sm btn-outline-primary me-2"
+                                        @onclick="() => EditDoctor(doc.DoctorID)">
+
+                                    Edit
+
+                                </button>
+
+                                <button class="btn btn-sm @(doc.IsAvailable ? "btn-outline-warning" : "btn-outline-success") me-2"
+                                        @onclick="() => ToggleLeaveStatus(doc)">
+
+                                    @(doc.IsAvailable ? "Mark on Leave" : "Return to Active")
+
+                                </button>
+
+                                <button class="btn btn-sm btn-outline-danger"
+                                        @onclick="() => RequestDelete(doc)">
+
+                                    Delete
+
+                                </button>
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</div>
+
+@if (showDeleteModal && doctorToDelete != null)
+{
+    <div class="modal fade show d-block"
+         tabindex="-1"
+         style="background-color: rgba(0,0,0,0.5);">
+
+        <div class="modal-dialog modal-dialog-centered">
+
+            <div class="modal-content border-0 shadow rounded-4">
+
+                <div class="modal-header bg-danger text-white rounded-top-4">
+
+                    <h5 class="modal-title fw-bold">
+                        Confirm Deactivation
+                    </h5>
+
+                    <button type="button"
+                            class="btn-close btn-close-white"
+                            @onclick="CancelDelete">
+                    </button>
+
+                </div>
+
+                <div class="modal-body p-4">
+
+                    <p>
+                        Are you sure you want to remove
+                        <strong>
+                            @(doctorToDelete.User?.Name ?? "this doctor")
+                        </strong>?
+                    </p>
+
+                    <div class="alert alert-info border-0 small mb-0">
+
+                        <i class="bi bi-info-circle-fill me-2"></i>
+
+                        <strong>Data Retention Policy:</strong>
+
+                        The account will be deactivated and hidden from the registry.
+                        All historical prescriptions and patient records will be safely preserved.
+
+                    </div>
+
+                </div>
+
+                <div class="modal-footer border-0 p-3 bg-light rounded-bottom-4">
+
+                    <button type="button"
+                            class="btn btn-outline-secondary px-4 text-dark"
+                            @onclick="CancelDelete">
+
+                        Cancel
+
+                    </button>
+
+                    <button type="button"
+                            class="btn btn-danger px-4"
+                            @onclick="ConfirmDelete">
+
+                        Deactivate Account
+
+                    </button>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+}
+
+@code {
+
+    private List<Doctor> doctors = new();
+
+    private string? errorMessage;
+
+    private bool showDeleteModal = false;
+
+    private Doctor? doctorToDelete;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDoctors();
+    }
+
+    // FIXED FILTER
+    private async Task LoadDoctors()
+    {
+        doctors = await DbContext.Doctors
+            .Include(d => d.User)
+            .Where(d => d.IsDeleted == false)
+            .ToListAsync();
+    }
+
+    private void EditDoctor(int id)
+    {
+        NavManager.NavigateTo($"/admin/edit-doctor/{id}");
+    }
+
+    private async Task ToggleLeaveStatus(Doctor doc)
+    {
+        doc.IsAvailable = !doc.IsAvailable;
+
+        await DbContext.SaveChangesAsync();
+    }
+
+    private void RequestDelete(Doctor doc)
+    {
+        doctorToDelete = doc;
+
+        showDeleteModal = true;
+    }
+
+    private void CancelDelete()
+    {
+        doctorToDelete = null;
+
+        showDeleteModal = false;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (doctorToDelete == null)
+            return;
+
+        errorMessage = null;
+
+        try
+        {
+            var targetDoctorId = doctorToDelete.DoctorID;
+
+            var targetUserId = doctorToDelete.UserID;
+
+            // SOFT DELETE
+            var doctorEntry =
+                await DbContext.Doctors.FindAsync(targetDoctorId);
+
+            if (doctorEntry != null)
+            {
+                doctorEntry.IsDeleted = true;
+
+                doctorEntry.IsAvailable = false;
+
+                await DbContext.SaveChangesAsync();
+            }
+
+            // LOGIN LOCK
+            var linkedUser =
+                await UserManager.FindByIdAsync(targetUserId);
+
+            if (linkedUser != null)
+            {
+                linkedUser.LockoutEnabled = true;
+
+                await UserManager.SetLockoutEndDateAsync(
+                    linkedUser,
+                    DateTimeOffset.UtcNow.AddYears(100)
+                );
+            }
+
+            showDeleteModal = false;
+
+            doctorToDelete = null;
+
+            await LoadDoctors();
+        }
+        catch (Exception ex)
+        {
+            showDeleteModal = false;
+
+            doctorToDelete = null;
+
+            errorMessage =
+                $"An unexpected error occurred during deactivation: {ex.Message}";
+
+            Console.WriteLine(ex.ToString());
+        }
+    }
+
+}

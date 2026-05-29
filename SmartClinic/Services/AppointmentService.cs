@@ -12,6 +12,9 @@ namespace SmartClinic.Services
     {
         Task<List<Appointment>> GetUpcomingAppointmentsAsync(string patientUserId);
         Task<Dictionary<string, int>> GetPatientDashboardMetricsAsync(string patientUserId);
+        Task<List<Appointment>> GetCompleteMedicalHistoryAsync(string patientUserId);
+        // NEW METHOD DEFINITION FOR THE BOOKING INTERFACE
+        Task<List<Appointment>> GetAllPatientAppointmentsAsync(string patientUserId);
     }
 
     public class AppointmentService : IAppointmentService
@@ -25,10 +28,9 @@ namespace SmartClinic.Services
 
         public async Task<List<Appointment>> GetUpcomingAppointmentsAsync(string patientUserId)
         {
-            // FIXED: Using AppointmentDateTime to sort and filter your database query
             return await _context.Appointments
                 .Include(a => a.Doctor)
-                    .ThenInclude(d => d.User)
+                    .ThenInclude(d => d!.User)
                 .Where(a => a.PatientID == patientUserId && a.AppointmentDateTime >= DateTime.Today)
                 .OrderBy(a => a.AppointmentDateTime)
                 .ToListAsync();
@@ -38,15 +40,12 @@ namespace SmartClinic.Services
         {
             var today = DateTime.Today;
 
-            // 1. Calculate Upcoming Appointments
             int upcomingCount = await _context.Appointments
                 .CountAsync(a => a.PatientID == patientUserId && a.AppointmentDateTime >= today);
 
-            // 2. Calculate Completed Visits
             int completedCount = await _context.Appointments
                 .CountAsync(a => a.PatientID == patientUserId && a.AppointmentDateTime < today);
 
-            // 3. Calculate Active Prescriptions
             int prescriptionCount = await _context.Prescriptions
                 .CountAsync(p => p.Appointment != null && p.Appointment.PatientID == patientUserId);
 
@@ -56,6 +55,28 @@ namespace SmartClinic.Services
                 { "Completed", completedCount },
                 { "Prescriptions", prescriptionCount }
             };
+        }
+
+        public async Task<List<Appointment>> GetCompleteMedicalHistoryAsync(string patientUserId)
+        {
+            return await _context.Appointments
+                .Include(a => a.Doctor)
+                    .ThenInclude(d => d!.User)
+                .Include(a => a.Prescription)
+                .Where(a => a.PatientID == patientUserId)
+                .OrderByDescending(a => a.AppointmentDateTime)
+                .ToListAsync();
+        }
+
+        // NEW METHOD IMPLEMENTATION WITH NULL-FORGIVING PROTECTION
+        public async Task<List<Appointment>> GetAllPatientAppointmentsAsync(string patientUserId)
+        {
+            return await _context.Appointments
+                .Include(a => a.Doctor)
+                    .ThenInclude(d => d!.User)
+                .Where(a => a.PatientID == patientUserId)
+                .OrderByDescending(a => a.AppointmentDateTime)
+                .ToListAsync();
         }
     }
 }
